@@ -16,6 +16,7 @@ actix-web = "4"
 tokio = "1"
 serde = "1"
 actix-cors = "0"
+mpris = "2"
 
 [profile.release]
 panic = "abort"

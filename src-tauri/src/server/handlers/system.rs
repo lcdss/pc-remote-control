@@ -1,12 +1,13 @@
 use std::time::Duration;
 
 use actix_web::{
-    post,
+    get, post,
     web::{Data, Json, Path},
     HttpResponse,
 };
 use serde::Deserialize;
 use tauri_plugin_shell::ShellExt;
+use tokio::task::AbortHandle;
 
 use crate::server::AppState;
 
@@ -19,6 +20,8 @@ struct Command {
     name: &'static str,
     args: Vec<String>,
 }
+
+static mut ABORT_HANDLES: Vec<AbortHandle> = Vec::new();
 
 #[post("/system/{action:poweroff|reboot|suspend}")]
 async fn state(
@@ -49,7 +52,7 @@ async fn state(
     let output_future = shell.command(command.name).args(command.args).output();
 
     if payload.delay > 0 {
-        tokio::spawn(async move {
+        let handle = tokio::spawn(async move {
             if action_name == "suspend" {
                 tokio::time::sleep(Duration::from_secs(u64::from(payload.delay))).await;
             }
@@ -62,6 +65,10 @@ async fn state(
             }
         });
 
+        unsafe {
+            ABORT_HANDLES.push(handle.abort_handle());
+        }
+
         HttpResponse::Ok().finish()
     } else {
         let output = output_future.await;
@@ -71,4 +78,33 @@ async fn state(
             Err(_) => HttpResponse::InternalServerError().finish(),
         }
     }
+}
+
+#[get("/system/{action:poweroff|reboot|suspend}/cancel")]
+async fn cancel((action, data): (Path<String>, Data<AppState>)) -> HttpResponse {
+    let app_handle = data.app_handle.lock().await;
+    let shell = app_handle.shell();
+    let action_name = action.parse::<String>().unwrap_or("suspend".to_string());
+    let response;
+
+    match action_name.as_str() {
+        "suspend" => {
+            unsafe {
+                ABORT_HANDLES.retain(|handle| {
+                    handle.abort();
+                    false
+                });
+            }
+
+            response = HttpResponse::Ok().finish();
+        }
+        _ => {
+            match shell.command("shutdown").arg("-c").output().await {
+                Ok(_) => response = HttpResponse::Ok().finish(),
+                Err(_) => response = HttpResponse::InternalServerError().finish(),
+            };
+        }
+    };
+
+    response
 }

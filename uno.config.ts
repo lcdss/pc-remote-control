@@ -1,3 +1,10 @@
-import { defineConfig } from "unocss";
+import { defineConfig, presetUno, presetIcons } from "unocss";
 
-export default defineConfig({});
+export default defineConfig({
+  presets: [
+    presetUno(),
+    presetIcons({
+      cdn: "https://esm.sh/",
+    }),
+  ],
+});

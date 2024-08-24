@@ -1,4 +1,4 @@
-import { PlayerInfo } from "../types";
+import type { PlayerInfo } from "../types";
 import { isUrl } from "../utils";
 import { IconButton, VolumeControl } from "./ui";
 
@@ -32,67 +32,52 @@ export function PlayerControl({ info }: PlayerControlProps) {
   }
 
   async function volume(value: number) {
-    await fetch(
-      `http://localhost:1111/media-player/${info.id}/volume/${value}`
-    );
+    await fetch(`http://localhost:1111/media-player/${info.id}/volume/${value}`);
   }
 
   return (
-    <div className="border-rose-700 border-2 border-solid rounded-sm p-2">
+    <div className="rounded-sm border-2 border-rose-700 border-solid p-2">
       <div className="flex items-center">
-        {info.artUrl && isUrl(info.artUrl) && (
-          <img className="max-w-40 pr-3" src={info.artUrl} alt="" />
-        )}
+        {info.artUrl && isUrl(info.artUrl) && <img className="max-h-57 pr-3" src={info.artUrl} alt="" />}
         <div className="w-full">
-          <div className="flex justify-between">
-            <h3 className="mt-0">{info.id}</h3>
-            <div>
-              {info.canQuit && (
-                <IconButton
-                  icon="i-material-symbols:close-rounded"
-                  onClick={quit}
-                />
-              )}
+          <div className="relative flex">
+            <h3 className="mt-0 flex-1 text-center">
+              {info.id} - {info.artists?.join(", ")} - {info.title}
+            </h3>
+            {(info.canQuit || info.canSetFullscreen) && (
+              <div className="absolute top--1 right-0 w-8">
+                {info.canQuit && <IconButton size="h-6 w-6" icon="i-material-symbols:close-rounded" onClick={quit} />}
 
-              {info.canSetFullscreen && (
-                <IconButton
-                  icon="i-material-symbols:fullscreen-rounded"
-                  onClick={fullscreen}
-                />
-              )}
-            </div>
+                {info.canSetFullscreen && (
+                  <IconButton icon="i-material-symbols:fullscreen-rounded" onClick={fullscreen} />
+                )}
+              </div>
+            )}
           </div>
           <div>
-            <div className="flex justify-center">
+            <div className="flex items-center justify-center py-5">
               <IconButton
-                disabled={info.canGoPrevious}
+                className="mr-3"
+                size="h-10 w-10"
+                disabled={!info.canGoPrevious}
                 icon="i-material-symbols:skip-previous-rounded"
                 onClick={previous}
               />
               {info.status === "paused" && info.canPlay && (
-                <IconButton
-                  icon="i-material-symbols:play-circle-rounded"
-                  onClick={play}
-                />
+                <IconButton size="h-16 w-16" icon="i-material-symbols:play-circle-rounded" onClick={play} />
               )}
               {info.status === "playing" && info.canPause && (
-                <IconButton
-                  icon="i-material-symbols:pause-circle-rounded"
-                  onClick={pause}
-                />
+                <IconButton size="h-16 w-16" icon="i-material-symbols:pause-circle-rounded" onClick={pause} />
               )}
               <IconButton
-                disabled={info.canGoNext}
+                className="ml-3"
+                size="h-10 w-10"
+                disabled={!info.canGoNext}
                 icon="i-material-symbols:skip-next-rounded"
                 onClick={next}
               />
             </div>
-            {info.volume && (
-              <VolumeControl
-                value={info.volume}
-                onChange={(value) => volume(value)}
-              />
-            )}
+            {info.volume && <VolumeControl value={info.volume} onChange={(value) => volume(value)} />}
           </div>
         </div>
       </div>

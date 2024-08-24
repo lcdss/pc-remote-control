@@ -1,4 +1,4 @@
-export type SystemAction = "poweroff" | "reboot" | "suspend";
+export type SystemAction = "poweroff" | "reboot" | "suspend" | "turnon";
 
 export interface PlayerInfo {
   id: string;

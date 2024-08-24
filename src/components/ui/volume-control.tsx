@@ -12,12 +12,12 @@ export function VolumeControl({ value, onChange }: VolumeControlProps) {
       initialValue={value}
       leftIcon={
         value === 0 ? (
-          <div className="i-material-symbols:volume-off text-3xl"></div>
+          <div className="i-material-symbols:volume-off text-3xl" />
         ) : (
-          <div className="i-material-symbols:volume-down text-3xl"></div>
+          <div className="i-material-symbols:volume-down text-3xl" />
         )
       }
-      rightIcon={<div className="i-material-symbols:volume-up text-3xl"></div>}
+      rightIcon={<div className="i-material-symbols:volume-up text-3xl" />}
       onChange={onChange}
     />
   );

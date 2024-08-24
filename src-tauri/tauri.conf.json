@@ -1,7 +1,7 @@
 {
   "productName": "pc-remote-control",
   "version": "0.0.1",
-  "identifier": "dev.lcss.pc-remote-control",
+  "identifier": "dev.lcss.pc_remote_control",
   "build": {
     "beforeDevCommand": "pnpm dev",
     "devUrl": "http://localhost:1420",
@@ -11,9 +11,13 @@
   "app": {
     "windows": [
       {
-        "title": "pc-remote-control",
+        "title": "PC Remote Control",
         "width": 800,
-        "height": 600
+        "minWidth": 600,
+        "height": 600,
+        "minHeight": 500,
+        "dragDropEnabled": false,
+        "skipTaskbar": false
       }
     ],
     "security": {

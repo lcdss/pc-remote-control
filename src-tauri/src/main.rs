@@ -3,12 +3,14 @@
 
 mod server;
 
-use std::thread;
-
 fn main() {
-    tauri::Builder::default()
-        .plugin(tauri_plugin_shell::init())
-        .setup(|app| {
+    let mut builder = tauri::Builder::default().plugin(tauri_plugin_shell::init());
+
+    #[cfg(desktop)]
+    {
+        use std::thread;
+
+        builder = builder.setup(|app| {
             let app_handle = app.handle().clone();
 
             thread::spawn(|| {
@@ -16,7 +18,10 @@ fn main() {
             });
 
             Ok(())
-        })
+        });
+    }
+
+    builder
         .run(tauri::generate_context!())
         .expect("error while running the application");
 }

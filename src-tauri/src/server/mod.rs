@@ -3,17 +3,15 @@ mod handlers;
 use actix_cors::Cors;
 use actix_web::{middleware, web, App, HttpServer};
 use std::io;
-use tauri::{async_runtime::Mutex, AppHandle};
+use tauri::AppHandle;
 
 struct AppState {
-    app_handle: Mutex<AppHandle>,
+    tauri: AppHandle,
 }
 
 #[actix_web::main]
-pub async fn init(app_handle: AppHandle) -> io::Result<()> {
-    let app_data = web::Data::new(AppState {
-        app_handle: Mutex::new(app_handle),
-    });
+pub async fn init(tauri: AppHandle) -> io::Result<()> {
+    let app_data = web::Data::new(AppState { tauri });
 
     let http_server = HttpServer::new(move || {
         let cors = Cors::default()

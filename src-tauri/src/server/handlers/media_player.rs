@@ -78,7 +78,6 @@ async fn all() -> Result<impl Responder> {
 
 #[get("/media-player/{id}/play")]
 async fn play(id: web::Path<String>) -> HttpResponse {
-    println!("{id}");
     let player = PlayerFinder::new()
         .unwrap()
         .find_by_name(id.as_str())

@@ -7,6 +7,8 @@ export interface PlayerControlProps {
 }
 
 export function PlayerControl({ info }: PlayerControlProps) {
+  const artists = info.artists?.filter((artist) => artist.trim().length > 0) ?? [];
+
   async function play() {
     await fetch(`http://localhost:1111/media-player/${info.id}/play`);
   }
@@ -43,7 +45,7 @@ export function PlayerControl({ info }: PlayerControlProps) {
           <div className="relative">
             <h3 className="mt-0 w-full text-center">
               {info.id}
-              {info.artists ? ` - ${info.artists.join(", ")}` : ""}
+              {artists.length > 0 ? ` - ${artists.join(", ")}` : ""}
               {info.title ? ` - ${info.title}` : ""}
             </h3>
             {(info.canQuit || info.canSetFullscreen) && (

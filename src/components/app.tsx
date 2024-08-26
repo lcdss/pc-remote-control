@@ -1,9 +1,9 @@
 import { type FormEvent, useEffect, useState } from "react";
-import { PlayerControl } from "./components/player-control";
-import { Button } from "./components/ui";
-import type { PlayerInfo, SystemAction } from "./types";
+import type { PlayerInfo, SystemAction } from "../types";
+import { PlayerControl } from "./player-control";
+import { Button } from "./ui";
 
-export default function App() {
+export function App() {
   const [players, setPlayers] = useState<PlayerInfo[]>([]);
 
   useEffect(() => {
@@ -18,7 +18,7 @@ export default function App() {
     event.preventDefault();
 
     const formData = new FormData(event.currentTarget);
-    const delay = Number.parseInt(formData.get("delay")?.toString() || "0");
+    const delay = Number.parseInt(formData.get("delay")?.toString() || "0") * 60;
 
     await fetch(`http://localhost:1111/system/${action}`, {
       method: "post",
@@ -42,8 +42,8 @@ export default function App() {
             method="post"
           >
             <fieldset className="border-none">
-              <label>Delay (seconds):</label>
-              <input className="ml-2 w-16 px-2 py-3" type="number" name="delay" defaultValue={60} />
+              <label>Delay (minutes):</label>
+              <input className="ml-2 w-16 px-2 py-3" type="number" name="delay" defaultValue={1} />
             </fieldset>
             <Button type="submit">Shutdown</Button>
             <Button className="ml-2" onClick={() => cancelSystemAction("poweroff")}>
@@ -57,8 +57,8 @@ export default function App() {
             method="post"
           >
             <fieldset className="border-none">
-              <label>Delay (seconds):</label>
-              <input className="ml-2 w-16 px-2 py-3" type="number" name="delay" defaultValue={60} />
+              <label>Delay (minutes):</label>
+              <input className="ml-2 w-16 px-2 py-3" type="number" name="delay" defaultValue={1} />
             </fieldset>
             <Button type="submit">Restart</Button>
             <Button className="ml-2" onClick={() => cancelSystemAction("reboot")}>
@@ -72,8 +72,8 @@ export default function App() {
             method="post"
           >
             <fieldset className="border-none">
-              <label>Delay (seconds):</label>
-              <input className="ml-2 w-16 px-2 py-3" type="number" name="delay" defaultValue={60} />
+              <label>Delay (minutes):</label>
+              <input className="ml-2 w-16 px-2 py-3" type="number" name="delay" defaultValue={1} />
             </fieldset>
             <Button type="submit">Sleep</Button>
             <Button className="ml-2" onClick={() => cancelSystemAction("suspend")}>
@@ -87,8 +87,8 @@ export default function App() {
             method="post"
           >
             <fieldset className="border-none">
-              <label>Delay (seconds):</label>
-              <input className="ml-2 w-16 px-2 py-3" type="number" name="delay" defaultValue={60} />
+              <label>Delay (minutes):</label>
+              <input className="ml-2 w-16 px-2 py-3" type="number" name="delay" defaultValue={1} />
             </fieldset>
             <Button type="submit">Turn On</Button>
           </form>

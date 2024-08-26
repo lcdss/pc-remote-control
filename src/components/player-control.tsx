@@ -37,20 +37,21 @@ export function PlayerControl({ info }: PlayerControlProps) {
 
   return (
     <div className="rounded-sm border-2 border-rose-700 border-solid p-2">
-      <div className="flex items-center">
+      <div className="flex">
         {info.artUrl && isUrl(info.artUrl) && <img className="max-h-57 pr-3" src={info.artUrl} alt="" />}
         <div className="w-full">
-          <div className="relative flex">
-            <h3 className="mt-0 flex-1 text-center">
-              {info.id} - {info.artists?.join(", ")} - {info.title}
+          <div className="relative">
+            <h3 className="mt-0 w-full text-center">
+              {info.id}
+              {info.artists ? ` - ${info.artists.join(", ")}` : ""}
+              {info.title ? ` - ${info.title}` : ""}
             </h3>
             {(info.canQuit || info.canSetFullscreen) && (
-              <div className="absolute top--1 right-0 w-8">
-                {info.canQuit && <IconButton size="h-6 w-6" icon="i-material-symbols:close-rounded" onClick={quit} />}
-
+              <div className="absolute top--1 right--2 flex w-15 justify-end">
                 {info.canSetFullscreen && (
-                  <IconButton icon="i-material-symbols:fullscreen-rounded" onClick={fullscreen} />
+                  <IconButton size="h-5 w-5" icon="i-material-symbols:fullscreen-rounded" onClick={fullscreen} />
                 )}
+                {info.canQuit && <IconButton size="h-6 w-6" icon="i-material-symbols:close-rounded" onClick={quit} />}
               </div>
             )}
           </div>
@@ -77,7 +78,7 @@ export function PlayerControl({ info }: PlayerControlProps) {
                 onClick={next}
               />
             </div>
-            {info.volume && <VolumeControl value={info.volume} onChange={(value) => volume(value)} />}
+            {info.volume !== undefined && <VolumeControl value={info.volume} onChange={(value) => volume(value)} />}
           </div>
         </div>
       </div>

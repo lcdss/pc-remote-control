@@ -1,3 +1,4 @@
+import { clsx } from "clsx";
 import type { ReactEventHandler } from "react";
 
 export interface IconButtonProps {
@@ -12,12 +13,15 @@ export interface IconButtonProps {
 export function IconButton({ className, size, icon, disabled = false, onClick, type = "button" }: IconButtonProps) {
   return (
     <button
-      className={`flex cursor-pointer items-center justify-center rounded-full border-none bg-transparent p-1 text-white transition-colors hover:bg-rose-700 disabled:cursor-not-allowed ${className}`}
+      className={clsx(
+        "flex-inline cursor-pointer items-center justify-center rounded-full border-none bg-transparent p-1 text-white transition-colors hover:bg-rose-700 disabled:cursor-not-allowed",
+        className,
+      )}
       disabled={disabled}
       onClick={onClick}
       type={type}
     >
-      <div className={`${icon}${size}`} />
+      <span className={clsx(icon, size)} />
     </button>
   );
 }

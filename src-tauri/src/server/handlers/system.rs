@@ -21,7 +21,7 @@ struct StatePayload {
 
 struct Command<'a> {
     name: &'a str,
-    args: Vec<String>,
+    args: Vec<&'a str>,
 }
 
 static ABORT_HANDLES: LazyLock<Mutex<Vec<AbortHandle>>> = LazyLock::new(|| Mutex::new(Vec::new()));
@@ -31,44 +31,45 @@ async fn state(
     (action, payload, data): (Path<String>, Json<StatePayload>, Data<AppState>),
 ) -> HttpResponse {
     let shell = data.tauri.shell();
-    let action_name: String = action.to_string();
-    let delay_arg = format!("+{}", payload.delay);
+    let action = action.to_string();
+    let delay = payload.delay;
+    let delay_arg = format!("+{}", delay);
 
-    let command = match action_name.as_str() {
+    let command = match action.as_str() {
         "poweroff" => Command {
             name: "shutdown",
-            args: Vec::from(["--poweroff".to_string(), delay_arg]),
+            args: Vec::from(["--poweroff", &delay_arg]),
         },
         "reboot" => Command {
             name: "shutdown",
-            args: Vec::from(["--reboot".to_string(), delay_arg]),
+            args: Vec::from(["--reboot", &delay_arg]),
         },
         "suspend" => Command {
             name: "systemctl",
-            args: Vec::from(["suspend".to_string()]),
+            args: Vec::from(["suspend"]),
         },
         _ => return HttpResponse::BadRequest().finish(),
     };
 
     let output_future = shell.command(command.name).args(command.args).output();
 
-    if payload.delay > 0 && action_name == "suspend" {
+    if delay > 0 && action == "suspend" {
         let handle = tokio::spawn(async move {
             println!(
-                "Waiting {} seconds before executing delayed {action_name} command...",
-                payload.delay
+                "Waiting {} seconds before executing delayed {action} command...",
+                delay
             );
 
-            tokio::time::sleep(Duration::from_secs(u64::from(payload.delay))).await;
+            tokio::time::sleep(Duration::from_secs(delay.into())).await;
 
             let output = output_future.await;
 
             match output {
                 Ok(_) => println!(
                     "Delayed {} executed successfully after {} seconds!",
-                    action_name, payload.delay
+                    action, delay
                 ),
-                Err(_) => eprintln!("Failed to execute delayed {action_name} command."),
+                Err(err) => eprintln!("Failed to execute delayed {action} command: {err}"),
             }
         });
 
@@ -79,11 +80,11 @@ async fn state(
 
     match output_future.await {
         Ok(_) => {
-            println!("{action_name} command executed successfully!");
+            println!("{action} command executed successfully!");
             HttpResponse::Ok().finish()
         }
-        Err(_) => {
-            eprintln!("Failed to execute {action_name} command.");
+        Err(err) => {
+            eprintln!("Failed to execute {action} command: {err}");
             HttpResponse::InternalServerError().finish()
         }
     }
@@ -92,9 +93,9 @@ async fn state(
 #[get("/system/{action:poweroff|reboot|suspend}/cancel")]
 async fn cancel((action, data): (Path<String>, Data<AppState>)) -> HttpResponse {
     let shell = data.tauri.shell();
-    let action_name = action.to_string();
+    let action = action.to_string();
 
-    match action_name.as_str() {
+    match action.as_str() {
         "suspend" => {
             ABORT_HANDLES.lock().unwrap().retain(|handle| {
                 handle.abort();
@@ -106,11 +107,11 @@ async fn cancel((action, data): (Path<String>, Data<AppState>)) -> HttpResponse 
         }
         _ => match shell.command("shutdown").arg("-c").output().await {
             Ok(_) => {
-                println!("Command {action_name} cancelled successfully!");
+                println!("Command {action} cancelled successfully!");
                 HttpResponse::Ok().finish()
             }
-            Err(_) => {
-                eprintln!("Failed to cancel {action_name} command.");
+            Err(err) => {
+                eprintln!("Failed to cancel {action} command: {err}");
                 HttpResponse::InternalServerError().finish()
             }
         },

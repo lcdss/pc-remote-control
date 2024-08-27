@@ -15,7 +15,7 @@ use tokio::task::AbortHandle;
 use crate::server::AppState;
 
 #[derive(Deserialize)]
-struct StatePayload {
+struct ExecuteCommandPayload {
     delay: u32,
 }
 
@@ -27,8 +27,8 @@ struct Command<'a> {
 static ABORT_HANDLES: LazyLock<Mutex<Vec<AbortHandle>>> = LazyLock::new(|| Mutex::new(Vec::new()));
 
 #[post("/system/{action:poweroff|reboot|suspend}")]
-async fn state(
-    (action, payload, data): (Path<String>, Json<StatePayload>, Data<AppState>),
+async fn execute_command(
+    (action, payload, data): (Path<String>, Json<ExecuteCommandPayload>, Data<AppState>),
 ) -> HttpResponse {
     let shell = data.tauri.shell();
     let action = action.to_string();
@@ -91,7 +91,7 @@ async fn state(
 }
 
 #[get("/system/{action:poweroff|reboot|suspend}/cancel")]
-async fn cancel((action, data): (Path<String>, Data<AppState>)) -> HttpResponse {
+async fn cancel_command((action, data): (Path<String>, Data<AppState>)) -> HttpResponse {
     let shell = data.tauri.shell();
     let action = action.to_string();
 

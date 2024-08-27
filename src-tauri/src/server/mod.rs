@@ -2,7 +2,7 @@ mod handlers;
 
 use actix_cors::Cors;
 use actix_web::{middleware, web, App, HttpServer};
-use std::io;
+use std::io::Result;
 use tauri::AppHandle;
 
 struct AppState {
@@ -10,7 +10,7 @@ struct AppState {
 }
 
 #[actix_web::main]
-pub async fn init(tauri: AppHandle) -> io::Result<()> {
+pub async fn init(tauri: AppHandle) -> Result<()> {
     let app_data = web::Data::new(AppState { tauri });
 
     let http_server = HttpServer::new(move || {
@@ -24,16 +24,10 @@ pub async fn init(tauri: AppHandle) -> io::Result<()> {
             .app_data(app_data.clone())
             .wrap(cors)
             .wrap(middleware::Logger::default())
-            .service(handlers::system::state)
-            .service(handlers::system::cancel)
-            .service(handlers::media_player::all)
-            .service(handlers::media_player::play)
-            .service(handlers::media_player::pause)
-            .service(handlers::media_player::quit)
-            .service(handlers::media_player::next)
-            .service(handlers::media_player::previous)
-            .service(handlers::media_player::volume)
-            .service(handlers::media_player::fullscreen)
+            .service(handlers::system::execute_command)
+            .service(handlers::system::cancel_command)
+            .service(handlers::media_player::list)
+            .service(handlers::media_player::execute_action)
     })
     .bind(("0.0.0.0", 1111))
     .expect("failed to bind address")

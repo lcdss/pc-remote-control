@@ -22,3 +22,21 @@ export interface PlayerInfo {
   artists?: string[];
   length?: number;
 }
+
+export type PlayerAction =
+  | "play"
+  | "pause"
+  | "next"
+  | "previous"
+  | "quit"
+  | "volume"
+  | "fullscreen";
+
+export type PlayerCommand =
+  | {
+      type: Omit<PlayerAction, "volume">;
+    }
+  | {
+      type: "volume";
+      data: { volume: number };
+    };

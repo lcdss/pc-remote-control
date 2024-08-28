@@ -65,17 +65,17 @@ async fn execute_command(
     if delay > 0 && action == "suspend" {
         let handle = tokio::spawn(async move {
             println!(
-                "Waiting {} seconds before executing delayed {action} command...",
+                "Waiting {} minutes before executing delayed {action} command...",
                 delay
             );
 
-            tokio::time::sleep(Duration::from_secs(delay.into())).await;
+            tokio::time::sleep(Duration::from_secs((delay as u64) * 60)).await;
 
             let output = output_future.await;
 
             match output {
                 Ok(_) => println!(
-                    "Delayed {} executed successfully after {} seconds!",
+                    "Delayed {} executed successfully after {} minutes!",
                     action, delay
                 ),
                 Err(err) => eprintln!("Failed to execute delayed {action} command: {err}"),

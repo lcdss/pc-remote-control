@@ -6,6 +6,7 @@ export interface PlayerInfo {
   busName: string;
   volume?: number;
   status: "playing" | "paused" | "stopped";
+  fullscreen: boolean;
   canPlay: boolean;
   canPause: boolean;
   canStop: boolean;

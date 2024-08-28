@@ -33,11 +33,15 @@ export function PlayerControl({ info }: PlayerControlProps) {
               {info.title ? ` - ${info.title}` : ""}
             </h3>
             {(info.canQuit || info.canSetFullscreen) && (
-              <div className="absolute top--1 right--2 flex w-15 justify-end">
+              <div className="absolute top--1 right--1 flex w-15 justify-end">
                 {info.canSetFullscreen && (
                   <IconButton
                     size="h-5 w-5"
-                    icon="i-material-symbols:fullscreen-rounded"
+                    icon={
+                      info.fullscreen
+                        ? "i-material-symbols:fullscreen-exit-rounded"
+                        : "i-material-symbols:fullscreen-rounded"
+                    }
                     onClick={() => executeAction({ type: "fullscreen" })}
                   />
                 )}

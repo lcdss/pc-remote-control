@@ -13,6 +13,7 @@ struct Player {
     #[serde(skip_serializing_if = "Option::is_none")]
     playback_rate: Option<f64>,
     status: String,
+    fullscreen: bool,
     can_play: bool,
     can_pause: bool,
     can_stop: bool,
@@ -55,6 +56,9 @@ async fn list() -> Result<impl Responder> {
                 PlaybackStatus::Paused => String::from("paused"),
                 PlaybackStatus::Stopped => String::from("stopped"),
             },
+            fullscreen: player
+                .get_fullscreen()
+                .map_or(false, |fullscreen| fullscreen.unwrap_or(false)),
             playback_rate: player.checked_get_playback_rate().unwrap(),
             can_play: player.can_play().unwrap(),
             can_pause: player.can_pause().unwrap(),

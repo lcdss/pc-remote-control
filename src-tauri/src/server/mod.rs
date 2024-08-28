@@ -26,6 +26,7 @@ pub async fn init(tauri: AppHandle) -> Result<()> {
             .wrap(middleware::Logger::default())
             .service(handlers::system::execute_command)
             .service(handlers::system::cancel_command)
+            .service(handlers::system::schedules)
             .service(handlers::media_player::list)
             .service(handlers::media_player::execute_action)
     })

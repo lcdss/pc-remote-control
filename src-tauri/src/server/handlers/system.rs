@@ -8,7 +8,8 @@ use actix_web::{
     web::{Data, Json, Path},
     HttpResponse,
 };
-use serde::Deserialize;
+use lazy_regex::regex_captures;
+use serde::{Deserialize, Serialize};
 use tauri_plugin_shell::ShellExt;
 use tokio::task::AbortHandle;
 
@@ -121,5 +122,51 @@ async fn cancel_command((action, data): (Path<String>, Data<AppState>)) -> HttpR
                 HttpResponse::InternalServerError().finish()
             }
         },
+    }
+}
+
+#[derive(Debug, Serialize)]
+struct SystemSchedule {
+    action: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    date: Option<String>,
+}
+
+#[get("/system/schedules")]
+async fn schedules(data: Data<AppState>) -> HttpResponse {
+    let shell = data.tauri.shell();
+    let output = shell.command("shutdown").arg("--show").output().await;
+
+    match output {
+        Ok(output) => {
+            let code = output.status.code().unwrap();
+
+            if code == 0 {
+                let output_text = String::from_utf8(output.stderr).unwrap();
+                let (_, action, date) = regex_captures!(
+                    r#"(\w+)\s.+(\d{4}-\d{2}-\d{2}\s\d{2}:\d{2}:\d{2}).+"#,
+                    &output_text
+                )
+                .unwrap();
+
+                HttpResponse::Ok().json([SystemSchedule {
+                    action: match action {
+                        "Reboot" => String::from("reboot"),
+                        _ => String::from("poweroff"),
+                    },
+                    date: Some(date.to_string()),
+                }])
+            } else {
+                if ABORT_HANDLES.lock().unwrap().len() > 0 {
+                    return HttpResponse::Ok().json(SystemSchedule {
+                        action: String::from("suspend"),
+                        date: None,
+                    });
+                };
+
+                HttpResponse::Ok().json([] as [SystemSchedule; 0])
+            }
+        }
+        Err(err) => HttpResponse::InternalServerError().json(err),
     }
 }

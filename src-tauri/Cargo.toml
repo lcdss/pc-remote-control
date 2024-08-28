@@ -17,6 +17,7 @@ tokio = "1"
 serde = "1"
 actix-cors = "0"
 mpris = "2"
+lazy-regex = "3.3.0"
 
 [profile.release]
 panic = "abort"

@@ -143,6 +143,13 @@ async fn schedules(data: Data<AppState>) -> HttpResponse {
 
             if code == 0 {
                 let output_text = String::from_utf8(output.stderr).unwrap();
+
+                // When system suspends and starts again, the command returns:
+                // "suspend scheduled for (null), use 'shutdown -c' to cancel."
+                if output_text.contains("suspend") {
+                    return HttpResponse::Ok().json([] as [SystemSchedule; 0]);
+                }
+
                 let (_, action, date) = regex_captures!(
                     r#"(\w+)\s.+(\d{4}-\d{2}-\d{2}\s\d{2}:\d{2}:\d{2}).+"#,
                     &output_text
@@ -158,10 +165,10 @@ async fn schedules(data: Data<AppState>) -> HttpResponse {
                 }])
             } else {
                 if ABORT_HANDLES.lock().unwrap().len() > 0 {
-                    return HttpResponse::Ok().json(SystemSchedule {
+                    return HttpResponse::Ok().json([SystemSchedule {
                         action: String::from("suspend"),
                         date: None,
-                    });
+                    }]);
                 };
 
                 HttpResponse::Ok().json([] as [SystemSchedule; 0])

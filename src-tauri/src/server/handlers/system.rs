@@ -26,6 +26,14 @@ struct Command<'a> {
 
 static ABORT_HANDLES: LazyLock<Mutex<Vec<AbortHandle>>> = LazyLock::new(|| Mutex::new(Vec::new()));
 
+fn abort_all_handles() {
+    ABORT_HANDLES.lock().unwrap().retain(|handle| {
+        handle.abort();
+        println!("Suspend command aborted successfully!");
+        false
+    });
+}
+
 #[post("/system/{action:poweroff|reboot|suspend}")]
 async fn execute_command(
     (action, payload, data): (Path<String>, Json<ExecuteCommandPayload>, Data<AppState>),
@@ -73,6 +81,8 @@ async fn execute_command(
             }
         });
 
+        abort_all_handles();
+
         ABORT_HANDLES.lock().unwrap().push(handle.abort_handle());
 
         return HttpResponse::Ok().finish();
@@ -97,11 +107,7 @@ async fn cancel_command((action, data): (Path<String>, Data<AppState>)) -> HttpR
 
     match action.as_str() {
         "suspend" => {
-            ABORT_HANDLES.lock().unwrap().retain(|handle| {
-                handle.abort();
-                println!("Suspend command aborted successfully!");
-                false
-            });
+            abort_all_handles();
 
             HttpResponse::Ok().finish()
         }

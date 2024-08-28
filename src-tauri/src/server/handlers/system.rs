@@ -22,7 +22,7 @@ struct ExecuteCommandPayload {
 
 struct Command<'a> {
     name: &'a str,
-    args: [&'a str; 2],
+    args: Vec<&'a str>,
 }
 
 static ABORT_HANDLES: LazyLock<Mutex<Vec<AbortHandle>>> = LazyLock::new(|| Mutex::new(Vec::new()));
@@ -47,15 +47,15 @@ async fn execute_command(
     let command = match action.as_str() {
         "poweroff" => Command {
             name: "shutdown",
-            args: ["--poweroff", &delay_arg],
+            args: vec!["--poweroff", &delay_arg],
         },
         "reboot" => Command {
             name: "shutdown",
-            args: ["--reboot", &delay_arg],
+            args: vec!["--reboot", &delay_arg],
         },
         "suspend" => Command {
             name: "systemctl",
-            args: ["suspend", ""],
+            args: vec!["suspend"],
         },
         _ => return HttpResponse::BadRequest().finish(),
     };

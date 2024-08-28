@@ -1,5 +1,4 @@
-export type SystemAction = "poweroff" | "reboot" | "suspend" | "turnon";
-
+export type SystemAction = "poweroff" | "reboot" | "suspend";
 export interface PlayerInfo {
   id: string;
   name: string;
@@ -41,3 +40,8 @@ export type PlayerCommand =
       type: "volume";
       data: { volume: number };
     };
+
+export interface SystemSchedule {
+  action: SystemAction;
+  date: string;
+}

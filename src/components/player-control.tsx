@@ -22,7 +22,7 @@ export function PlayerControl({ info }: PlayerControlProps) {
   }
 
   return (
-    <div className="rounded-sm border-2 border-rose-700 border-solid p-2">
+    <div className="rounded-sm border border-rose-700 border-solid p-2">
       <div className="flex">
         {info.artUrl && isUrl(info.artUrl) && <img className="max-h-57 pr-3" src={info.artUrl} alt="" />}
         <div className="w-full">

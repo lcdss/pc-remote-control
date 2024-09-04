@@ -1,0 +1,29 @@
+#[cfg(target_os = "linux")]
+mod server;
+
+#[cfg(target_os = "linux")]
+pub fn run() {
+    use std::thread;
+
+    tauri::Builder::default()
+        .plugin(tauri_plugin_shell::init())
+        .setup(|app| {
+            let app_handle = app.handle().clone();
+
+            thread::spawn(|| {
+                server::init(app_handle).unwrap();
+            });
+
+            Ok(())
+        })
+        .run(tauri::generate_context!())
+        .expect("error while running the application");
+}
+
+#[cfg(target_os = "android")]
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .run(tauri::generate_context!())
+        .expect("error while running the application");
+}

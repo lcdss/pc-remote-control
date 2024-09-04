@@ -93,7 +93,6 @@ struct ExecuteActionPayload {
 async fn execute_action(
     (path, payload): (web::Path<(String, String)>, web::Json<ExecuteActionPayload>),
 ) -> HttpResponse {
-    println!("Executing action {path:?} with payload {payload:?}");
     let (id, action) = path.into_inner();
     let player = PlayerFinder::new()
         .unwrap()

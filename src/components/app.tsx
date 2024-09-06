@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import type { PlayerInfo, SystemAction, SystemSchedule } from "../types";
+import { cancelSystemAction, executeSystemAction, listMediaPlayers, listSchedules } from "../api";
+import type { PlayerInfo, SystemSchedule } from "../types";
 import { PlayerControl } from "./player-control";
 import { Button } from "./ui";
 
@@ -10,33 +11,19 @@ export function App() {
 
   useEffect(() => {
     const id = setInterval(async () => {
-      setPlayers(await (await fetch("http://localhost:1111/media-player")).json());
-    }, 1000);
+      setPlayers(await listMediaPlayers());
+    }, 100);
 
     return () => clearInterval(id);
   }, []);
 
   useEffect(() => {
     const id = setInterval(async () => {
-      const data = (await (await fetch("http://localhost:1111/system/schedules")).json()) as SystemSchedule[];
-
-      setSchedules(data.map((item) => ({ ...item, date: new Date(item.date).toLocaleString() })));
-    }, 1000);
+      setSchedules(await listSchedules());
+    }, 100);
 
     return () => clearInterval(id);
   }, []);
-
-  async function executeSystemAction(action: SystemAction) {
-    await fetch(`http://localhost:1111/system/${action}`, {
-      method: "post",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ delay }),
-    });
-  }
-
-  async function cancelSystemAction(action: SystemAction) {
-    await fetch(`http://localhost:1111/system/${action}/cancel`);
-  }
 
   return (
     <div className="p-2 text-white">
@@ -57,7 +44,7 @@ export function App() {
                     </>
                   )}
                 </div>
-                <Button type="button" onClick={() => cancelSystemAction(schedule.action)}>
+                <Button type="button" onClick={async () => await cancelSystemAction({ action: schedule.action })}>
                   Cancel
                 </Button>
               </div>
@@ -75,9 +62,9 @@ export function App() {
                 onChange={(e) => setDelay(e.target.valueAsNumber)}
               />
             </fieldset>
-            <Button onClick={() => executeSystemAction("poweroff")}>Power off</Button>
-            <Button onClick={() => executeSystemAction("reboot")}>Reboot</Button>
-            <Button onClick={() => executeSystemAction("suspend")}>Suspend</Button>
+            <Button onClick={async () => await executeSystemAction({ action: "poweroff", delay })}>Power off</Button>
+            <Button onClick={async () => await executeSystemAction({ action: "reboot", delay })}>Reboot</Button>
+            <Button onClick={async () => await executeSystemAction({ action: "suspend", delay })}>Suspend</Button>
           </div>
         )}
       </div>

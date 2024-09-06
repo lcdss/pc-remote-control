@@ -35,7 +35,7 @@ fn abort_all_handles() {
     });
 }
 
-#[post("/system/{action:poweroff|reboot|suspend}")]
+#[post("/{action:poweroff|reboot|suspend}")]
 async fn execute_command(
     (action, payload, data): (Path<String>, Json<ExecuteCommandPayload>, Data<AppState>),
 ) -> HttpResponse {
@@ -101,7 +101,7 @@ async fn execute_command(
     }
 }
 
-#[get("/system/{action:poweroff|reboot|suspend}/cancel")]
+#[get("/{action:poweroff|reboot|suspend}/cancel")]
 async fn cancel_command((action, data): (Path<String>, Data<AppState>)) -> HttpResponse {
     let shell = data.tauri.shell();
     let action = action.to_string();
@@ -132,7 +132,7 @@ struct SystemSchedule {
     date: Option<String>,
 }
 
-#[get("/system/schedules")]
+#[get("/schedules")]
 async fn schedules(data: Data<AppState>) -> HttpResponse {
     let shell = data.tauri.shell();
     let output = shell.command("shutdown").arg("--show").output().await;

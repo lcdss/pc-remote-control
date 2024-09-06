@@ -1,4 +1,5 @@
-import type { PlayerCommand, PlayerInfo } from "../types";
+import { executeMediaPlayerAction } from "../api";
+import type { PlayerInfo } from "../types";
 import { isUrl } from "../utils";
 import { IconButton, VolumeControl } from "./ui";
 
@@ -6,20 +7,8 @@ export interface PlayerControlProps {
   info: PlayerInfo;
 }
 
-function isVolumeCommand(command: PlayerCommand): command is { type: "volume"; data: { volume: number } } {
-  return command.type === "volume";
-}
-
 export function PlayerControl({ info }: PlayerControlProps) {
   const artists = info.artists?.filter((artist) => artist.trim().length > 0) ?? [];
-
-  async function executeAction(command: PlayerCommand) {
-    await fetch(`http://localhost:1111/media-player/${info.id}/${command.type}`, {
-      method: "post",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(isVolumeCommand(command) ? command.data : {}),
-    });
-  }
 
   return (
     <div className="rounded-sm border border-rose-700 border-solid p-2">
@@ -42,14 +31,14 @@ export function PlayerControl({ info }: PlayerControlProps) {
                         ? "i-material-symbols:fullscreen-exit-rounded"
                         : "i-material-symbols:fullscreen-rounded"
                     }
-                    onClick={() => executeAction({ type: "fullscreen" })}
+                    onClick={() => executeMediaPlayerAction({ command: { type: "fullscreen" }, id: info.id })}
                   />
                 )}
                 {info.canQuit && (
                   <IconButton
                     size="h-6 w-6"
                     icon="i-material-symbols:close-rounded"
-                    onClick={() => executeAction({ type: "quit" })}
+                    onClick={() => executeMediaPlayerAction({ command: { type: "quit" }, id: info.id })}
                   />
                 )}
               </div>
@@ -62,20 +51,20 @@ export function PlayerControl({ info }: PlayerControlProps) {
                 size="h-10 w-10"
                 disabled={!info.canGoPrevious}
                 icon="i-material-symbols:skip-previous-rounded"
-                onClick={() => executeAction({ type: "previous" })}
+                onClick={() => executeMediaPlayerAction({ command: { type: "previous" }, id: info.id })}
               />
               {info.status === "paused" && info.canPlay && (
                 <IconButton
                   size="h-16 w-16"
                   icon="i-material-symbols:play-circle-rounded"
-                  onClick={() => executeAction({ type: "play" })}
+                  onClick={() => executeMediaPlayerAction({ command: { type: "play" }, id: info.id })}
                 />
               )}
               {info.status === "playing" && info.canPause && (
                 <IconButton
                   size="h-16 w-16"
                   icon="i-material-symbols:pause-circle-rounded"
-                  onClick={() => executeAction({ type: "pause" })}
+                  onClick={() => executeMediaPlayerAction({ command: { type: "pause" }, id: info.id })}
                 />
               )}
               <IconButton
@@ -83,13 +72,15 @@ export function PlayerControl({ info }: PlayerControlProps) {
                 size="h-10 w-10"
                 disabled={!info.canGoNext}
                 icon="i-material-symbols:skip-next-rounded"
-                onClick={() => executeAction({ type: "next" })}
+                onClick={() => executeMediaPlayerAction({ command: { type: "next" }, id: info.id })}
               />
             </div>
             {info.volume !== undefined && (
               <VolumeControl
                 value={info.volume}
-                onChange={(value) => executeAction({ type: "volume", data: { volume: value } })}
+                onChange={(value) =>
+                  executeMediaPlayerAction({ command: { type: "volume", data: { volume: value } }, id: info.id })
+                }
               />
             )}
           </div>

@@ -35,7 +35,7 @@ struct Player {
     length: Option<u64>,
 }
 
-#[get("/media-player")]
+#[get("")]
 async fn list() -> Result<impl Responder> {
     let player_finder = PlayerFinder::new().unwrap();
     let players = player_finder.find_all().unwrap();
@@ -89,7 +89,7 @@ struct ExecuteActionPayload {
     volume: Option<u32>,
 }
 
-#[post("/media-player/{id}/{action:play|pause|next|previous|quit|volume|fullscreen}")]
+#[post("/{id}/{action:play|pause|next|previous|quit|volume|fullscreen}")]
 async fn execute_action(
     (path, payload): (web::Path<(String, String)>, web::Json<ExecuteActionPayload>),
 ) -> HttpResponse {

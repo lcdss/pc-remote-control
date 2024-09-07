@@ -23,14 +23,7 @@ export interface PlayerInfo {
   length?: number;
 }
 
-export type PlayerAction =
-  | "play"
-  | "pause"
-  | "next"
-  | "previous"
-  | "quit"
-  | "volume"
-  | "fullscreen";
+export type PlayerAction = "play" | "pause" | "next" | "previous" | "quit" | "volume" | "fullscreen";
 
 export type PlayerCommand =
   | {
@@ -46,8 +39,6 @@ export interface SystemSchedule {
   date: string;
 }
 
-export function isVolumeCommand(
-  command: PlayerCommand
-): command is { type: "volume"; data: { volume: number } } {
+export function isVolumeCommand(command: PlayerCommand): command is { type: "volume"; data: { volume: number } } {
   return command.type === "volume";
 }

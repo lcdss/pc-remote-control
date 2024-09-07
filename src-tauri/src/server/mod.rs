@@ -1,7 +1,7 @@
 mod handlers;
 
 use actix_cors::Cors;
-use actix_web::{http::header, middleware, web, App, HttpServer};
+use actix_web::{http::header, middleware, web, App, HttpResponse, HttpServer};
 use std::io::Result;
 use tauri::AppHandle;
 
@@ -17,15 +17,17 @@ pub async fn init(tauri: AppHandle) -> Result<()> {
 
     let http_server = HttpServer::new(move || {
         let cors = Cors::default()
-            .allowed_origin("http://localhost:1420")
+            .allow_any_origin()
+            // .allowed_origin("http://localhost:1420")
             .allowed_methods(["GET", "POST"])
-            .allowed_header(header::CONTENT_TYPE)
+            .allowed_headers([header::ACCEPT, header::CONTENT_TYPE])
             .max_age(3600);
 
         App::new()
             .app_data(app_data.clone())
             .wrap(cors)
             .wrap(middleware::Logger::default())
+            .route("/", web::get().to(HttpResponse::Ok))
             .service(
                 web::scope("/system")
                     .service(handlers::system::execute_command)

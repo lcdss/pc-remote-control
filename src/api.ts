@@ -1,36 +1,33 @@
-import {
-  type PlayerCommand,
-  type PlayerInfo,
-  type SystemAction,
-  type SystemSchedule,
-  isVolumeCommand,
-} from "./types";
-import { isTauriDesktop } from "./utils";
+import ky from "ky";
+import { type PlayerCommand, type PlayerInfo, type SystemAction, type SystemSchedule, isVolumeCommand } from "./types";
 
-const API_URL = () =>
-  isTauriDesktop ? "http://localhost:1111" : "http://192.168.1.100:1111";
+const client = ky.create({
+  prefixUrl: "http://localhost:1111",
+  headers: {
+    Accept: "application/json",
+  },
+  timeout: 3000,
+});
 
-export function executeSystemAction({
-  action,
-  delay,
-}: {
+export function ping() {
+  return client.get("");
+}
+
+interface ExecuteSystemActionInput {
   action: SystemAction;
   delay: number;
-}) {
-  return fetch(`${API_URL()}/system/${action}`, {
-    method: "post",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ delay }),
-  });
+}
+
+export function executeSystemAction({ action, delay }: ExecuteSystemActionInput) {
+  return client.post(`system/${action}`, { json: { delay } }).json();
 }
 
 export function cancelSystemAction({ action }: { action: SystemAction }) {
-  return fetch(`${API_URL()}/system/${action}/cancel`);
+  return client.get(`system/${action}/cancel`).json();
 }
 
 export async function listSchedules() {
-  const response = await fetch(`${API_URL()}/system/schedules`);
-  const data = (await response.json()) as SystemSchedule[];
+  const data = await client.get("system/schedules").json<SystemSchedule[]>();
 
   return data.map((item) => ({
     ...item,
@@ -39,22 +36,16 @@ export async function listSchedules() {
 }
 
 export async function listMediaPlayers() {
-  const response = await fetch(`${API_URL()}/media-players`);
-  const data = await response.json();
-
-  return data as PlayerInfo[];
+  return client.get("media-players").json<PlayerInfo[]>();
 }
 
-export function executeMediaPlayerAction({
-  command,
-  id,
-}: {
+interface ExecuteMediaPlayerActionInput {
   command: PlayerCommand;
   id: string;
-}) {
-  return fetch(`${API_URL()}/media-players/${id}/${command.type}`, {
-    method: "post",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(isVolumeCommand(command) ? command.data : {}),
+}
+
+export function executeMediaPlayerAction({ command, id }: ExecuteMediaPlayerActionInput) {
+  return client.post(`media-players/${id}/${command.type}`, {
+    json: isVolumeCommand(command) ? command.data : {},
   });
 }

@@ -1,5 +1,5 @@
 {
-  "$schema": "https://biomejs.dev/schemas/1.8.3/schema.json",
+  "$schema": "https://biomejs.dev/schemas/1.9.0/schema.json",
   "organizeImports": {
     "enabled": true
   },
@@ -13,10 +13,16 @@
   },
   "linter": {
     "enabled": true,
+    "include": ["src/**/*.tsx", "src/**/*.ts"],
     "rules": {
       "recommended": true,
       "correctness": {
-        "noUnusedImports": "warn"
+        "noUndeclaredVariables": "warn",
+        "noUnusedImports": "warn",
+        "noUnusedVariables": "warn",
+        "useArrayLiterals": "error",
+        "noUndeclaredDependencies": "warn",
+        "noUnusedFunctionParameters": "warn"
       },
       "nursery": {
         "useSortedClasses": {
@@ -24,6 +30,41 @@
           "level": "warn",
           "options": {}
         }
+      },
+      "style": {
+        "noDefaultExport": "error",
+        "useCollapsedElseIf": "warn",
+        "useConsistentArrayType": {
+          "level": "warn",
+          "options": {
+            "syntax": "shorthand"
+          }
+        },
+        "useFilenamingConvention": {
+          "level": "error",
+          "options": {
+            "requireAscii": true,
+            "filenameCases": ["kebab-case"]
+          }
+        },
+        "useForOf": "warn",
+        "useFragmentSyntax": "warn",
+        "useShorthandArrayType": "error",
+        "useShorthandAssign": "warn",
+        "noYodaExpression": "warn",
+        "useConsistentBuiltinInstantiation": "warn",
+        "useExplicitLengthCheck": "warn",
+        "useThrowNewError": "warn"
+      },
+      "complexity": {
+        "noUselessStringConcat": "warn",
+        "noUselessUndefinedInitialization": "warn",
+        "useDateNow": "warn"
+      },
+      "a11y": {
+        "useFocusableInteractive": "warn",
+        "useGenericFontNames": "error",
+        "useSemanticElements": "warn"
       }
     }
   }

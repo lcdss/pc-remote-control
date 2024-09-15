@@ -7,9 +7,15 @@ export function MediaPlayers() {
   const [players, setPlayers] = useState<PlayerInfo[]>([]);
 
   useEffect(() => {
-    const id = setInterval(async () => {
-      setPlayers(await listMediaPlayers());
-    }, 1000);
+    const id = setInterval(() => {
+      listMediaPlayers()
+        .then((data) => {
+          setPlayers(data);
+        })
+        .catch(() => {
+          setPlayers([]);
+        });
+    }, 250);
 
     return () => clearInterval(id);
   }, []);

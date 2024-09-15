@@ -35,7 +35,7 @@ export async function listSchedules() {
   }));
 }
 
-export async function listMediaPlayers() {
+export function listMediaPlayers() {
   return client.get("media-players").json<PlayerInfo[]>();
 }
 

@@ -8,9 +8,15 @@ export function Schedule() {
   const [delay, setDelay] = useState(1);
 
   useEffect(() => {
-    const id = setInterval(async () => {
-      setSchedules(await listSchedules());
-    }, 1000);
+    const id = setInterval(() => {
+      listSchedules()
+        .then((data) => {
+          setSchedules(data);
+        })
+        .catch(() => {
+          setSchedules([]);
+        });
+    }, 250);
 
     return () => clearInterval(id);
   }, []);
@@ -39,8 +45,9 @@ export function Schedule() {
   ) : (
     <div className="grid grid-cols-5 items-center gap-1 p-2">
       <fieldset className="col-span-2 border-none">
-        <label>Delay (minutes):</label>
+        <label htmlFor="delay">Delay (minutes):</label>
         <input
+          id="delay"
           className="ml-2 w-16 px-2 py-3"
           type="number"
           name="delay"

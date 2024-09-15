@@ -37,10 +37,13 @@ export function Slider({
           onMouseUp={() => {
             onChange?.(value);
           }}
+          onTouchEnd={() => {
+            onChange?.(value);
+          }}
         />
         {rightIcon}
       </div>
-      {showValue && <label className="text-center">{value.toFixed(0)}</label>}
+      {showValue && <span className="text-center">{value.toFixed(0)}</span>}
     </div>
   );
 }

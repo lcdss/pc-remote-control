@@ -10,6 +10,7 @@
     "tauri": "tauri"
   },
   "dependencies": {
+    "@tauri-apps/plugin-http": "^2.0.0-rc.2",
     "clsx": "^2.1.1",
     "ky": "^1.7.2",
     "react": "^18.3.1",
@@ -18,11 +19,11 @@
   "devDependencies": {
     "@biomejs/biome": "1.9.1",
     "@tauri-apps/cli": "2.0.0-rc.15",
-    "@types/react": "^18.3.5",
+    "@types/react": "^18.3.6",
     "@types/react-dom": "^18.3.0",
     "@vitejs/plugin-react": "^4.3.1",
     "typescript": "^5.6.2",
-    "unocss": "^0.62.3",
+    "unocss": "^0.62.4",
     "vite": "^5.4.5"
   }
 }

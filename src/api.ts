@@ -1,8 +1,10 @@
+import { fetch } from "@tauri-apps/plugin-http";
 import ky from "ky";
 import { type PlayerCommand, type PlayerInfo, type SystemAction, type SystemSchedule, isVolumeCommand } from "./types";
 
 const client = ky.create({
-  prefixUrl: "http://localhost:1111",
+  fetch,
+  prefixUrl: "http://192.168.1.100:1111",
   headers: {
     Accept: "application/json",
   },
@@ -35,6 +37,7 @@ export function listSchedules() {
         ...item,
         date: new Date(item.date).toLocaleString(),
       }));
+    });
 }
 
 export function listMediaPlayers() {

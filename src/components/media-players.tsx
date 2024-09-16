@@ -9,12 +9,8 @@ export function MediaPlayers() {
   useEffect(() => {
     const id = setInterval(() => {
       listMediaPlayers()
-        .then((data) => {
-          setPlayers(data);
-        })
-        .catch(() => {
-          setPlayers([]);
-        });
+        .then((data) => setPlayers(data))
+        .catch(() => setPlayers([]));
     }, 250);
 
     return () => clearInterval(id);

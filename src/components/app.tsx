@@ -9,12 +9,8 @@ export function App() {
   useEffect(() => {
     const id = setInterval(() => {
       ping()
-        .then(() => {
-          setIsServerAlive(true);
-        })
-        .catch(() => {
-          setIsServerAlive(false);
-        });
+        .then(() => setIsServerAlive(true))
+        .catch(() => setIsServerAlive(false));
     }, 1000);
 
     return () => clearInterval(id);

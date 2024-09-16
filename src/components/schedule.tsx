@@ -10,12 +10,8 @@ export function Schedule() {
   useEffect(() => {
     const id = setInterval(() => {
       listSchedules()
-        .then((data) => {
-          setSchedules(data);
-        })
-        .catch(() => {
-          setSchedules([]);
-        });
+        .then((data) => setSchedules(data))
+        .catch(() => setSchedules([]));
     }, 250);
 
     return () => clearInterval(id);

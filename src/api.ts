@@ -26,13 +26,15 @@ export function cancelSystemAction({ action }: { action: SystemAction }) {
   return client.get(`system/${action}/cancel`).json();
 }
 
-export async function listSchedules() {
-  const data = await client.get("system/schedules").json<SystemSchedule[]>();
-
-  return data.map((item) => ({
-    ...item,
-    date: new Date(item.date).toLocaleString(),
-  }));
+export function listSchedules() {
+  return client
+    .get("system/schedules")
+    .json<SystemSchedule[]>()
+    .then((data) => {
+      return data.map((item) => ({
+        ...item,
+        date: new Date(item.date).toLocaleString(),
+      }));
 }
 
 export function listMediaPlayers() {

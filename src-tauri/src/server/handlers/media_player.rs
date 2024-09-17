@@ -107,7 +107,7 @@ struct ExecuteActionPayload {
     position: Option<u64>,
 }
 
-#[post("/{id}/{action:play|pause|next|previous|quit|volume|fullscreen|position}")]
+#[post("/{id}/{action:play|pause|next|previous|quit|volume|fullscreen|position|raise}")]
 async fn execute_action(
     (path, payload): (web::Path<(String, String)>, web::Json<ExecuteActionPayload>),
 ) -> HttpResponse {
@@ -159,6 +159,14 @@ async fn execute_action(
                 player.checked_set_position(track_id, &Duration::from_secs(position))
             } else {
                 return HttpResponse::BadRequest().body("Position not specified");
+            }
+        }
+        "raise" => {
+            if player.can_raise().unwrap_or(false) {
+                player.checked_raise()
+            } else {
+                return HttpResponse::BadRequest()
+                    .body(format!("The player doesn't support {action}"));
             }
         }
         _ => return HttpResponse::InternalServerError().finish(),

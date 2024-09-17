@@ -25,6 +25,7 @@ export function PlayerControl({ info }: PlayerControlProps) {
               <div className="absolute top--1 right--1 flex w-15 justify-end">
                 {info.canSetFullscreen && (
                   <IconButton
+                    title="Fullscreen"
                     size="h-5 w-5"
                     icon={
                       info.fullscreen
@@ -34,8 +35,17 @@ export function PlayerControl({ info }: PlayerControlProps) {
                     onClick={() => executeMediaPlayerAction({ command: { type: "fullscreen" }, id: info.id })}
                   />
                 )}
+                {info.canRaise && (
+                  <IconButton
+                    title="Raise"
+                    size="h-5 w-5"
+                    icon="i-material-symbols:center-focus-weak-rounded"
+                    onClick={() => executeMediaPlayerAction({ command: { type: "raise" }, id: info.id })}
+                  />
+                )}
                 {info.canQuit && (
                   <IconButton
+                    title="Quit"
                     size="h-6 w-6"
                     icon="i-material-symbols:close-rounded"
                     onClick={() => executeMediaPlayerAction({ command: { type: "quit" }, id: info.id })}

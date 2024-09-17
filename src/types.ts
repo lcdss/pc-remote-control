@@ -26,7 +26,16 @@ export interface PlayerInfo {
   hasVolume: boolean;
 }
 
-export type PlayerAction = "play" | "pause" | "next" | "previous" | "quit" | "volume" | "fullscreen" | "position";
+export type PlayerAction =
+  | "play"
+  | "pause"
+  | "next"
+  | "previous"
+  | "quit"
+  | "volume"
+  | "fullscreen"
+  | "position"
+  | "raise";
 
 export type PlayerCommand =
   | {

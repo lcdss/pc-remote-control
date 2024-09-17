@@ -3,9 +3,10 @@ import { type ReactNode, useEffect, useState } from "react";
 export interface SliderProps {
   min?: number;
   max?: number;
+  step?: number;
   initialValue?: number;
   value?: number;
-  showValue?: boolean;
+  renderValue?: (value: number) => ReactNode;
   leftAddon?: ReactNode;
   rightAddon?: ReactNode;
   onChange?: (newValue: number) => void;
@@ -14,9 +15,10 @@ export interface SliderProps {
 export function Slider({
   min = 0,
   max = 100,
+  step = 1,
   value,
   initialValue = 50,
-  showValue = false,
+  renderValue,
   leftAddon,
   rightAddon,
   onChange,
@@ -38,6 +40,7 @@ export function Slider({
           type="range"
           min={min}
           max={max}
+          step={step}
           value={newValue}
           onChange={(e) => {
             setNewValue(e.target.valueAsNumber);
@@ -51,7 +54,7 @@ export function Slider({
         />
         {rightAddon}
       </div>
-      {showValue && <span className="text-center">{newValue.toFixed(0)}</span>}
+      {renderValue?.(newValue)}
     </div>
   );
 }

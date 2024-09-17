@@ -105,9 +105,13 @@ struct ExecuteActionPayload {
     volume: Option<u32>,
     #[serde(default)]
     position: Option<u64>,
+    #[serde(default)]
+    rate: Option<f64>,
 }
 
-#[post("/{id}/{action:play|pause|next|previous|quit|volume|fullscreen|position|raise}")]
+#[post(
+    "/{id}/{action:play|pause|next|previous|quit|volume|fullscreen|position|raise|playback-rate}"
+)]
 async fn execute_action(
     (path, payload): (web::Path<(String, String)>, web::Json<ExecuteActionPayload>),
 ) -> HttpResponse {
@@ -167,6 +171,18 @@ async fn execute_action(
             } else {
                 return HttpResponse::BadRequest()
                     .body(format!("The player doesn't support {action}"));
+            }
+        }
+        "playback-rate" => {
+            if let Some(rate) = payload.rate {
+                if player.can_set_playback_rate().unwrap_or(false) {
+                    player.checked_set_playback_rate(rate)
+                } else {
+                    return HttpResponse::BadRequest()
+                        .body(format!("The player doesn't support {action}"));
+                }
+            } else {
+                return HttpResponse::BadRequest().body("Playback rate not specified");
             }
         }
         _ => return HttpResponse::InternalServerError().finish(),

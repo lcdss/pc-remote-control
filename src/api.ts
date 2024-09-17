@@ -5,6 +5,7 @@ import {
   type PlayerInfo,
   type SystemAction,
   type SystemSchedule,
+  isPlaybackRateCommand,
   isPositionCommand,
   isVolumeCommand,
 } from "./types";
@@ -58,6 +59,6 @@ interface ExecuteMediaPlayerActionInput {
 
 export function executeMediaPlayerAction({ command, id }: ExecuteMediaPlayerActionInput) {
   return client.post(`media-players/${id}/${command.type}`, {
-    json: isVolumeCommand(command) || isPositionCommand(command) ? command.data : {},
+    json: isVolumeCommand(command) || isPositionCommand(command) || isPlaybackRateCommand(command) ? command.data : {},
   });
 }

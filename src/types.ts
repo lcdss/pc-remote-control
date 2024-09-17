@@ -11,6 +11,7 @@ export interface PlayerInfo {
   artists?: string[];
   length?: number;
   position?: number;
+  playbackRate?: number;
   fullscreen: boolean;
   canPlay: boolean;
   canPause: boolean;
@@ -35,11 +36,12 @@ export type PlayerAction =
   | "volume"
   | "fullscreen"
   | "position"
-  | "raise";
+  | "raise"
+  | "playback-rate";
 
 export type PlayerCommand =
   | {
-      type: Omit<PlayerAction, "volume" | "position">;
+      type: Omit<PlayerAction, "volume" | "position" | "playback-rate">;
     }
   | {
       type: "volume";
@@ -48,6 +50,10 @@ export type PlayerCommand =
   | {
       type: "position";
       data: { position: number };
+    }
+  | {
+      type: "playback-rate";
+      data: { rate: number };
     };
 
 export interface SystemSchedule {
@@ -61,4 +67,10 @@ export function isVolumeCommand(command: PlayerCommand): command is { type: "vol
 
 export function isPositionCommand(command: PlayerCommand): command is { type: "position"; data: { position: number } } {
   return command.type === "position";
+}
+
+export function isPlaybackRateCommand(
+  command: PlayerCommand,
+): command is { type: "playback-rate"; data: { rate: number } } {
+  return command.type === "playback-rate";
 }

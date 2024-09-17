@@ -1,7 +1,7 @@
 import { executeMediaPlayerAction } from "../api";
 import type { PlayerInfo } from "../types";
 import { isUrl } from "../utils";
-import { IconButton, PositionControl, VolumeControl } from "./ui";
+import { IconButton, PlaybackRateControl, PositionControl, VolumeControl } from "./ui";
 
 export interface PlayerControlProps {
   info: PlayerInfo;
@@ -21,7 +21,7 @@ export function PlayerControl({ info }: PlayerControlProps) {
               {artists.length > 0 ? ` - ${artists.join(", ")}` : ""}
               {info.title ? ` - ${info.title}` : ""}
             </h3>
-            {(info.canQuit || info.canSetFullscreen) && (
+            {(info.canQuit || info.canSetFullscreen || info.canRaise) && (
               <div className="absolute top--1 right--1 flex w-15 justify-end">
                 {info.canSetFullscreen && (
                   <IconButton
@@ -99,6 +99,18 @@ export function PlayerControl({ info }: PlayerControlProps) {
                 max={info.length}
                 onChange={(value) => {
                   executeMediaPlayerAction({ command: { type: "position", data: { position: value } }, id: info.id });
+                }}
+              />
+            )}
+            {info.canControl && info.canSetPlaybackRate && info.playbackRate !== undefined && (
+              <PlaybackRateControl
+                value={info.playbackRate}
+                min={0.5}
+                max={3.0}
+                onChange={(value) => {
+                  executeMediaPlayerAction({ command: { type: "playback-rate", data: { rate: value } }, id: info.id })
+                    .then(() => {})
+                    .catch((err) => console.error(err));
                 }}
               />
             )}

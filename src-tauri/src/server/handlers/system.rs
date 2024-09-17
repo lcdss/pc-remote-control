@@ -144,10 +144,10 @@ async fn schedules(data: Data<AppState>) -> HttpResponse {
             if code == 0 {
                 let output_text = String::from_utf8(output.stderr).unwrap();
 
-                // When system suspends and starts again, the command returns:
+                // When system suspends and starts again, the 'show' option returns:
                 // "suspend scheduled for (null), use 'shutdown -c' to cancel."
                 if output_text.contains("suspend") {
-                    // Clears that erroneous output
+                    // Cancel pending shutdown action to reset the 'show' output
                     shell.command("shutdown").arg("-c").output().await.unwrap();
 
                     return HttpResponse::Ok().json([] as [SystemSchedule; 0]);

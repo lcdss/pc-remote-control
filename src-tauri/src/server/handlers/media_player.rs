@@ -50,14 +50,16 @@ async fn list() -> HttpResponse {
         return HttpResponse::InternalServerError().body("Failed to find players");
     };
 
-    let data = players.iter().map(|player| {
-        let metadata = player.get_metadata().unwrap();
+    let data = players.iter().filter_map(|player| {
+        let Ok(metadata) = player.get_metadata() else {
+            return None;
+        };
 
-        Player {
+        Some(Player {
             id: player.identity().to_string(),
             name: player.unique_name().to_string(),
             bus_name: player.bus_name().to_string(),
-            title: metadata.title().unwrap().to_string(),
+            title: metadata.title().unwrap_or("").to_string(),
             url: metadata.url().map(|url| url.to_string()),
             art_url: metadata.art_url().map(|art_url| art_url.to_string()),
             artists: metadata
@@ -70,30 +72,30 @@ async fn list() -> HttpResponse {
                 .map(|position| position.as_secs()),
             volume: player
                 .checked_get_volume()
-                .unwrap()
+                .unwrap_or(None)
                 .map(|value| value * 100.0),
             status: match player.get_playback_status().unwrap() {
                 PlaybackStatus::Playing => String::from("playing"),
                 PlaybackStatus::Paused => String::from("paused"),
                 PlaybackStatus::Stopped => String::from("stopped"),
             },
-            playback_rate: player.checked_get_playback_rate().unwrap(),
+            playback_rate: player.checked_get_playback_rate().unwrap_or(None),
             fullscreen: player
                 .get_fullscreen()
                 .map_or(false, |fullscreen| fullscreen.unwrap_or(false)),
-            can_play: player.can_play().unwrap(),
-            can_pause: player.can_pause().unwrap(),
-            can_stop: player.can_stop().unwrap(),
-            can_go_next: player.can_go_next().unwrap(),
-            can_go_previous: player.can_go_previous().unwrap(),
-            can_set_fullscreen: player.can_set_fullscreen().unwrap(),
+            can_play: player.can_play().unwrap_or(false),
+            can_pause: player.can_pause().unwrap_or(false),
+            can_stop: player.can_stop().unwrap_or(false),
+            can_go_next: player.can_go_next().unwrap_or(false),
+            can_go_previous: player.can_go_previous().unwrap_or(false),
+            can_set_fullscreen: player.can_set_fullscreen().unwrap_or(false),
             can_set_playback_rate: player.can_set_playback_rate().unwrap_or(false),
-            can_raise: player.can_raise().unwrap(),
-            can_control: player.can_control().unwrap(),
-            can_quit: player.can_quit().unwrap(),
-            has_position: player.has_position().unwrap(),
-            has_volume: player.has_volume().unwrap(),
-        }
+            can_raise: player.can_raise().unwrap_or(false),
+            can_control: player.can_control().unwrap_or(false),
+            can_quit: player.can_quit().unwrap_or(false),
+            has_position: player.has_position().unwrap_or(false),
+            has_volume: player.has_volume().unwrap_or(false),
+        })
     });
 
     HttpResponse::Ok().json(data.collect::<Vec<Player>>())
@@ -116,10 +118,12 @@ async fn execute_action(
     (path, payload): (web::Path<(String, String)>, web::Json<ExecuteActionPayload>),
 ) -> HttpResponse {
     let (id, action) = path.into_inner();
-    let player = PlayerFinder::new()
-        .unwrap()
-        .find_by_name(id.as_str())
-        .unwrap();
+    let Ok(player_finder) = PlayerFinder::new() else {
+        return HttpResponse::InternalServerError().body("Failed to create player finder");
+    };
+    let Ok(player) = player_finder.find_by_name(id.as_str()) else {
+        return HttpResponse::InternalServerError().body(format!("Failed to find the player {id}"));
+    };
 
     let result = match action.as_str() {
         "play" => player.checked_play(),
@@ -152,7 +156,10 @@ async fn execute_action(
         }
         "position" => {
             if let Some(position) = payload.position {
-                let metadata = player.get_metadata().unwrap();
+                let Ok(metadata) = player.get_metadata() else {
+                    return HttpResponse::InternalServerError()
+                        .body(format!("Failed to get metadata of the player {id}"));
+                };
                 let length = metadata.length().unwrap().as_secs();
                 let track_id = metadata.track_id().unwrap();
 

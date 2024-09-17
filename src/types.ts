@@ -3,8 +3,14 @@ export interface PlayerInfo {
   id: string;
   name: string;
   busName: string;
+  title: string;
   volume?: number;
   status: "playing" | "paused" | "stopped";
+  url?: string;
+  artUrl?: string;
+  artists?: string[];
+  length?: number;
+  position?: number;
   fullscreen: boolean;
   canPlay: boolean;
   canPause: boolean;
@@ -16,22 +22,23 @@ export interface PlayerInfo {
   canRaise: boolean;
   canControl: boolean;
   canQuit: boolean;
-  title: string;
-  url?: string;
-  artUrl?: string;
-  artists?: string[];
-  length?: number;
+  hasPosition: boolean;
+  hasVolume: boolean;
 }
 
-export type PlayerAction = "play" | "pause" | "next" | "previous" | "quit" | "volume" | "fullscreen";
+export type PlayerAction = "play" | "pause" | "next" | "previous" | "quit" | "volume" | "fullscreen" | "position";
 
 export type PlayerCommand =
   | {
-      type: Omit<PlayerAction, "volume">;
+      type: Omit<PlayerAction, "volume" | "position">;
     }
   | {
       type: "volume";
       data: { volume: number };
+    }
+  | {
+      type: "position";
+      data: { position: number };
     };
 
 export interface SystemSchedule {
@@ -41,4 +48,8 @@ export interface SystemSchedule {
 
 export function isVolumeCommand(command: PlayerCommand): command is { type: "volume"; data: { volume: number } } {
   return command.type === "volume";
+}
+
+export function isPositionCommand(command: PlayerCommand): command is { type: "position"; data: { position: number } } {
+  return command.type === "position";
 }

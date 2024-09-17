@@ -1,7 +1,7 @@
 import { executeMediaPlayerAction } from "../api";
 import type { PlayerInfo } from "../types";
 import { isUrl } from "../utils";
-import { IconButton, VolumeControl } from "./ui";
+import { IconButton, PositionControl, VolumeControl } from "./ui";
 
 export interface PlayerControlProps {
   info: PlayerInfo;
@@ -75,12 +75,21 @@ export function PlayerControl({ info }: PlayerControlProps) {
                 onClick={() => executeMediaPlayerAction({ command: { type: "next" }, id: info.id })}
               />
             </div>
-            {info.volume !== undefined && (
+            {info.canControl && info.hasVolume && info.volume !== undefined && (
               <VolumeControl
                 value={info.volume}
                 onChange={(value) =>
                   executeMediaPlayerAction({ command: { type: "volume", data: { volume: value } }, id: info.id })
                 }
+              />
+            )}
+            {info.canControl && info.hasPosition && info.position !== undefined && info.length !== undefined && (
+              <PositionControl
+                value={info.position}
+                max={info.length}
+                onChange={(value) => {
+                  executeMediaPlayerAction({ command: { type: "position", data: { position: value } }, id: info.id });
+                }}
               />
             )}
           </div>

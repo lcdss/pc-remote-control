@@ -1,6 +1,13 @@
 import { fetch } from "@tauri-apps/plugin-http";
 import ky from "ky";
-import { type PlayerCommand, type PlayerInfo, type SystemAction, type SystemSchedule, isVolumeCommand } from "./types";
+import {
+  type PlayerCommand,
+  type PlayerInfo,
+  type SystemAction,
+  type SystemSchedule,
+  isPositionCommand,
+  isVolumeCommand,
+} from "./types";
 
 const client = ky.create({
   fetch,
@@ -51,6 +58,6 @@ interface ExecuteMediaPlayerActionInput {
 
 export function executeMediaPlayerAction({ command, id }: ExecuteMediaPlayerActionInput) {
   return client.post(`media-players/${id}/${command.type}`, {
-    json: isVolumeCommand(command) ? command.data : {},
+    json: isVolumeCommand(command) || isPositionCommand(command) ? command.data : {},
   });
 }

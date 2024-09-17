@@ -1,49 +1,57 @@
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 
 export interface SliderProps {
   min?: number;
   max?: number;
   initialValue?: number;
+  value?: number;
   showValue?: boolean;
-  leftIcon?: ReactNode;
-  rightIcon?: ReactNode;
+  leftAddon?: ReactNode;
+  rightAddon?: ReactNode;
   onChange?: (newValue: number) => void;
 }
 
 export function Slider({
   min = 0,
   max = 100,
+  value,
   initialValue = 50,
   showValue = false,
-  leftIcon,
-  rightIcon,
+  leftAddon,
+  rightAddon,
   onChange,
 }: SliderProps) {
-  const [value, setValue] = useState(initialValue);
+  const [newValue, setNewValue] = useState(() => value ?? initialValue);
+
+  useEffect(() => {
+    if (value) {
+      setNewValue(value);
+    }
+  }, [value]);
 
   return (
     <div className="text-center">
       <div className="flex items-center space-x-2">
-        {leftIcon}
+        {leftAddon}
         <input
           className="w-full cursor-pointer accent-rose-600"
           type="range"
           min={min}
           max={max}
-          value={value}
+          value={newValue}
           onChange={(e) => {
-            setValue(e.target.valueAsNumber);
+            setNewValue(e.target.valueAsNumber);
           }}
           onMouseUp={() => {
-            onChange?.(value);
+            onChange?.(newValue);
           }}
           onTouchEnd={() => {
-            onChange?.(value);
+            onChange?.(newValue);
           }}
         />
-        {rightIcon}
+        {rightAddon}
       </div>
-      {showValue && <span className="text-center">{value.toFixed(0)}</span>}
+      {showValue && <span className="text-center">{newValue.toFixed(0)}</span>}
     </div>
   );
 }

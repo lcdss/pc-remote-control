@@ -18,5 +18,5 @@ export function VolumeControl({ value, onChange }: VolumeControlProps) {
     return <span className="i-material-symbols:volume-down text-3xl" />;
   }
 
-  return <Slider initialValue={value} leftIcon={rederIcon()} onChange={onChange} />;
+  return <Slider initialValue={value} leftAddon={rederIcon()} onChange={onChange} />;
 }

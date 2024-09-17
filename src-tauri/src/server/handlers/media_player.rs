@@ -1,4 +1,6 @@
-use actix_web::{get, post, web, HttpResponse, Responder, Result};
+use std::time::Duration;
+
+use actix_web::{get, post, web, HttpResponse};
 use mpris::{PlaybackStatus, PlayerFinder};
 use serde::{Deserialize, Serialize};
 
@@ -8,9 +10,19 @@ struct Player {
     id: String,
     name: String,
     bus_name: String,
+    title: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    url: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    art_url: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    artists: Option<Vec<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    length: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    position: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     volume: Option<f64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     playback_rate: Option<f64>,
     status: String,
     fullscreen: bool,
@@ -24,21 +36,19 @@ struct Player {
     can_raise: bool,
     can_control: bool,
     can_quit: bool,
-    title: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    url: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    art_url: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    artists: Option<Vec<String>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    length: Option<u64>,
+    has_position: bool,
+    has_volume: bool,
 }
 
 #[get("")]
-async fn list() -> Result<impl Responder> {
-    let player_finder = PlayerFinder::new().unwrap();
-    let players = player_finder.find_all().unwrap();
+async fn list() -> HttpResponse {
+    let Ok(player_finder) = PlayerFinder::new() else {
+        return HttpResponse::InternalServerError().body("Failed to create player finder");
+    };
+
+    let Ok(players) = player_finder.find_all() else {
+        return HttpResponse::InternalServerError().body("Failed to find players");
+    };
 
     let data = players.iter().map(|player| {
         let metadata = player.get_metadata().unwrap();
@@ -46,20 +56,31 @@ async fn list() -> Result<impl Responder> {
         Player {
             id: player.identity().to_string(),
             name: player.unique_name().to_string(),
+            bus_name: player.bus_name().to_string(),
+            title: metadata.title().unwrap().to_string(),
+            url: metadata.url().map(|url| url.to_string()),
+            art_url: metadata.art_url().map(|art_url| art_url.to_string()),
+            artists: metadata
+                .artists()
+                .map(|artists| artists.iter().map(|artist| artist.to_string()).collect()),
+            length: metadata.length().map(|length| length.as_secs()),
+            position: player
+                .checked_get_position()
+                .unwrap_or(None)
+                .map(|position| position.as_secs()),
             volume: player
                 .checked_get_volume()
                 .unwrap()
                 .map(|value| value * 100.0),
-            bus_name: player.bus_name().to_string(),
             status: match player.get_playback_status().unwrap() {
                 PlaybackStatus::Playing => String::from("playing"),
                 PlaybackStatus::Paused => String::from("paused"),
                 PlaybackStatus::Stopped => String::from("stopped"),
             },
+            playback_rate: player.checked_get_playback_rate().unwrap(),
             fullscreen: player
                 .get_fullscreen()
                 .map_or(false, |fullscreen| fullscreen.unwrap_or(false)),
-            playback_rate: player.checked_get_playback_rate().unwrap(),
             can_play: player.can_play().unwrap(),
             can_pause: player.can_pause().unwrap(),
             can_stop: player.can_stop().unwrap(),
@@ -70,26 +91,23 @@ async fn list() -> Result<impl Responder> {
             can_raise: player.can_raise().unwrap(),
             can_control: player.can_control().unwrap(),
             can_quit: player.can_quit().unwrap(),
-            title: metadata.title().unwrap().to_string(),
-            url: metadata.url().map(|url| url.to_string()),
-            art_url: metadata.art_url().map(|art_url| art_url.to_string()),
-            artists: metadata
-                .artists()
-                .map(|artists| artists.iter().map(|artist| artist.to_string()).collect()),
-            length: metadata.length().map(|length| length.as_secs()),
+            has_position: player.has_position().unwrap(),
+            has_volume: player.has_volume().unwrap(),
         }
     });
 
-    Ok(web::Json(data.collect::<Vec<Player>>()))
+    HttpResponse::Ok().json(data.collect::<Vec<Player>>())
 }
 
 #[derive(Debug, Deserialize)]
 struct ExecuteActionPayload {
     #[serde(default)]
     volume: Option<u32>,
+    #[serde(default)]
+    position: Option<u64>,
 }
 
-#[post("/{id}/{action:play|pause|next|previous|quit|volume|fullscreen}")]
+#[post("/{id}/{action:play|pause|next|previous|quit|volume|fullscreen|position}")]
 async fn execute_action(
     (path, payload): (web::Path<(String, String)>, web::Json<ExecuteActionPayload>),
 ) -> HttpResponse {
@@ -108,7 +126,7 @@ async fn execute_action(
         "volume" => {
             if let Some(volume) = payload.volume {
                 if !(0..=100).contains(&volume) {
-                    return HttpResponse::BadRequest().finish();
+                    return HttpResponse::BadRequest().body("Volume out of bounds");
                 }
 
                 player.set_volume_checked(volume as f64 / 100.0)
@@ -128,7 +146,22 @@ async fn execute_action(
                     .body(format!("The player doesn't support {action}"));
             }
         }
-        _ => return HttpResponse::BadRequest().finish(),
+        "position" => {
+            if let Some(position) = payload.position {
+                let metadata = player.get_metadata().unwrap();
+                let length = metadata.length().unwrap().as_secs();
+                let track_id = metadata.track_id().unwrap();
+
+                if !(0..=length).contains(&position) {
+                    return HttpResponse::BadRequest().body("Position out of bounds");
+                }
+
+                player.checked_set_position(track_id, &Duration::from_secs(position))
+            } else {
+                return HttpResponse::BadRequest().body("Position not specified");
+            }
+        }
+        _ => return HttpResponse::InternalServerError().finish(),
     };
 
     match result {

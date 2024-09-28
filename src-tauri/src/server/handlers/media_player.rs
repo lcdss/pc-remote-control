@@ -23,8 +23,10 @@ struct Player {
   position: Option<u64>,
   #[serde(skip_serializing_if = "Option::is_none")]
   volume: Option<f64>,
+  #[serde(skip_serializing_if = "Option::is_none")]
   playback_rate: Option<f64>,
-  status: String,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  status: Option<String>,
   fullscreen: bool,
   can_play: bool,
   can_pause: bool,
@@ -71,11 +73,13 @@ async fn list() -> HttpResponse {
         .unwrap_or(None)
         .map(|position| position.as_secs()),
       volume: player.checked_get_volume().unwrap_or(None).map(|value| value * 100.0),
-      status: match player.get_playback_status().expect("Failed to get playback status") {
-        PlaybackStatus::Playing => String::from("playing"),
-        PlaybackStatus::Paused => String::from("paused"),
-        PlaybackStatus::Stopped => String::from("stopped"),
-      },
+      status: player.get_playback_status().map_or(None, |status| {
+        Some(match status {
+          PlaybackStatus::Playing => "playing".to_string(),
+          PlaybackStatus::Paused => "paused".to_string(),
+          PlaybackStatus::Stopped => "stopped".to_string(),
+        })
+      }),
       playback_rate: player.checked_get_playback_rate().unwrap_or(None),
       fullscreen: player
         .get_fullscreen()

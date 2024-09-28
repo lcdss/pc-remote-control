@@ -5,7 +5,7 @@ export interface PlayerInfo {
   busName: string;
   title: string;
   volume?: number;
-  status: "playing" | "paused" | "stopped";
+  status?: "playing" | "paused" | "stopped";
   url?: string;
   artUrl?: string;
   artists?: string[];

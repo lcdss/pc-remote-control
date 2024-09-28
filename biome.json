@@ -1,5 +1,5 @@
 {
-  "$schema": "https://biomejs.dev/schemas/1.9.0/schema.json",
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
   "organizeImports": {
     "enabled": true
   },
@@ -13,7 +13,10 @@
   },
   "linter": {
     "enabled": true,
-    "include": ["src/**/*.tsx", "src/**/*.ts"],
+    "include": [
+      "src/**/*.tsx",
+      "src/**/*.ts"
+    ],
     "rules": {
       "recommended": true,
       "correctness": {
@@ -44,7 +47,9 @@
           "level": "error",
           "options": {
             "requireAscii": true,
-            "filenameCases": ["kebab-case"]
+            "filenameCases": [
+              "kebab-case"
+            ]
           }
         },
         "useForOf": "warn",

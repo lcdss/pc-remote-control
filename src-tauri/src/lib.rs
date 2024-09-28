@@ -12,7 +12,7 @@ pub fn run() {
             let app_handle = app.handle().clone();
 
             thread::spawn(|| {
-                server::init(app_handle).unwrap();
+                server::init(app_handle).expect("HTTP server failed to start or crashed");
             });
 
             Ok(())

@@ -74,7 +74,10 @@ async fn list() -> HttpResponse {
                 .checked_get_volume()
                 .unwrap_or(None)
                 .map(|value| value * 100.0),
-            status: match player.get_playback_status().unwrap() {
+            status: match player
+                .get_playback_status()
+                .expect("Failed to get playback status")
+            {
                 PlaybackStatus::Playing => String::from("playing"),
                 PlaybackStatus::Paused => String::from("paused"),
                 PlaybackStatus::Stopped => String::from("stopped"),
@@ -160,8 +163,11 @@ async fn execute_action(
                     return HttpResponse::InternalServerError()
                         .body(format!("Failed to get metadata of the player {id}"));
                 };
-                let length = metadata.length().unwrap().as_secs();
-                let track_id = metadata.track_id().unwrap();
+                let length = metadata
+                    .length()
+                    .expect("Failed to get metadata length")
+                    .as_secs();
+                let track_id = metadata.track_id().expect("Failed to get track id");
 
                 if !(0..=length).contains(&position) {
                     return HttpResponse::BadRequest().body("Position out of bounds");

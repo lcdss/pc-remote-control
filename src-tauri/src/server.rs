@@ -1,7 +1,7 @@
 mod handlers;
 
 use actix_cors::Cors;
-use actix_web::{http::header, middleware, web, App, HttpResponse, HttpServer};
+use actix_web::{http::header, web, App, HttpResponse, HttpServer};
 use std::io::Result;
 use tauri::AppHandle;
 
@@ -11,14 +11,21 @@ struct AppState {
 
 const PORT: u16 = 1111;
 
-#[actix_web::main]
 pub async fn init(tauri: AppHandle) -> Result<()> {
   let app_data = web::Data::new(AppState { tauri });
 
   let http_server = HttpServer::new(move || {
     let cors = Cors::default()
-      .allow_any_origin()
-      // .allowed_origin("http://localhost:1420")
+      .allowed_origin_fn(|value, _| {
+        let origin = &value.to_str().unwrap();
+
+        [
+          "http://localhost:1420",  // Browser and Linux dev builds
+          "http://tauri.localhost", // Android dev, debug and release builds; Linux debug build
+          "tauri://localhost",      // Linux release build
+        ]
+        .contains(origin)
+      })
       .allowed_methods(["GET", "POST"])
       .allowed_headers([header::ACCEPT, header::CONTENT_TYPE])
       .max_age(3600);
@@ -26,7 +33,6 @@ pub async fn init(tauri: AppHandle) -> Result<()> {
     App::new()
       .app_data(app_data.clone())
       .wrap(cors)
-      .wrap(middleware::Logger::default())
       .route("/", web::get().to(HttpResponse::Ok))
       .service(
         web::scope("/system")

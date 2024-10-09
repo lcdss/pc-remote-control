@@ -19,5 +19,5 @@ export function secondsToTime(seconds: number) {
     parts.shift();
   }
 
-  return parts.join(":");
+  return parts.map((part, index) => (index === 0 ? Number(part) : part)).join(":");
 }

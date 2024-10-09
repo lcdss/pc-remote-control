@@ -95,6 +95,7 @@ export function PlayerControl({ info }: PlayerControlProps) {
             )}
             {info.canControl && info.hasPosition && info.position !== undefined && info.length !== undefined && (
               <PositionControl
+                className="my-3"
                 value={info.position}
                 max={info.length}
                 onChange={(value) => {

@@ -1,26 +1,20 @@
-import { useEffect, useState } from "react";
+import useSWRImmutable from "swr/immutable";
 import { ping } from "../api";
 import { MediaPlayers } from "./media-players";
 import { Schedule } from "./schedule";
 
 export function App() {
-  const [isServerAlive, setIsServerAlive] = useState<boolean | undefined>(undefined);
+  const { error, isLoading } = useSWRImmutable("/", ping, {
+    refreshInterval: 5000,
+    dedupingInterval: 5000,
+    errorRetryInterval: 5000,
+  });
 
-  useEffect(() => {
-    const id = setInterval(() => {
-      ping()
-        .then(() => setIsServerAlive(true))
-        .catch(() => setIsServerAlive(false));
-    }, 1000);
-
-    return () => clearInterval(id);
-  }, []);
-
-  if (isServerAlive === undefined) {
+  if (isLoading) {
     return <div className="p-2 text-white">Waiting for server...</div>;
   }
 
-  if (!isServerAlive) {
+  if (error) {
     return <div className="p-2 text-white">Server can't be reached</div>;
   }
 

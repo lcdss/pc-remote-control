@@ -1,25 +1,27 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import useSWRImmutable from "swr/immutable";
 import { cancelSystemAction, executeSystemAction, listSchedules } from "../api";
-import type { SystemSchedule } from "../types";
 import { Button } from "./ui";
 
 export function Schedule() {
-  const [schedules, setSchedules] = useState<SystemSchedule[]>([]);
   const [delay, setDelay] = useState(1);
+  const { data, error, isLoading } = useSWRImmutable("/system/schedules", listSchedules, {
+    refreshInterval: 500,
+    dedupingInterval: 500,
+    errorRetryInterval: 500,
+  });
 
-  useEffect(() => {
-    const id = setInterval(() => {
-      listSchedules()
-        .then((data) => setSchedules(data))
-        .catch(() => setSchedules([]));
-    }, 250);
+  if (isLoading) {
+    return <div className="p-2 text-white">Loading schedules...</div>;
+  }
 
-    return () => clearInterval(id);
-  }, []);
+  if (error) {
+    return <div className="p-2 text-white">Error: could not get system schedules</div>;
+  }
 
-  return schedules.length > 0 ? (
+  return data && data.length > 0 ? (
     <div>
-      {schedules.map((schedule) => (
+      {data.map((schedule) => (
         <div key={schedule.action} className="flex items-center justify-between">
           <div>
             System scheduled to <span className="font-bold text-rose-200">{schedule.action}</span>

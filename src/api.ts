@@ -1,4 +1,3 @@
-import { fetch } from "@tauri-apps/plugin-http";
 import ky from "ky";
 import {
   type PlayerCommand,
@@ -11,16 +10,15 @@ import {
 } from "./types";
 
 const client = ky.create({
-  fetch,
   prefixUrl: "http://192.168.1.100:1111",
+  retry: 0,
   headers: {
     Accept: "application/json",
   },
-  timeout: 3000,
 });
 
 export function ping() {
-  return client.get("");
+  return client.get("").json();
 }
 
 interface ExecuteSystemActionInput {

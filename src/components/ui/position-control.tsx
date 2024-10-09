@@ -2,14 +2,16 @@ import { secondsToTime } from "../../utils";
 import { Slider } from "./slider";
 
 export interface PositionControlProps {
+  className?: string;
   value: number;
   max: number;
   onChange?: (value: number) => void;
 }
 
-export function PositionControl({ value, max, onChange }: PositionControlProps) {
+export function PositionControl({ className, value, max, onChange }: PositionControlProps) {
   return (
     <Slider
+      className={className}
       value={value}
       max={max}
       leftAddon={<span className="mr-1 text-xs">{secondsToTime(value)}</span>}

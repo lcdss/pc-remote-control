@@ -1,3 +1,4 @@
+import clsx from "clsx";
 import { type ReactNode, useEffect, useState } from "react";
 
 export interface SliderProps {
@@ -6,6 +7,7 @@ export interface SliderProps {
   step?: number;
   initialValue?: number;
   value?: number;
+  className?: string;
   renderValue?: (value: number) => ReactNode;
   leftAddon?: ReactNode;
   rightAddon?: ReactNode;
@@ -17,6 +19,7 @@ export function Slider({
   max = 100,
   step = 1,
   value,
+  className,
   initialValue = 50,
   renderValue,
   leftAddon,
@@ -32,7 +35,7 @@ export function Slider({
   }, [value]);
 
   return (
-    <div className="text-center">
+    <div className={clsx("text-center", className)}>
       <div className="flex items-center space-x-2">
         {leftAddon}
         <input

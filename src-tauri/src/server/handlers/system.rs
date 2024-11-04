@@ -28,14 +28,13 @@ struct Command<'a> {
 static ABORT_HANDLES: LazyLock<Mutex<Vec<AbortHandle>>> = LazyLock::new(|| Mutex::new(Vec::new()));
 
 fn abort_all_handles() {
-  ABORT_HANDLES
-    .lock()
-    .expect("Failed to lock ABORT_HANDLES to abort all handles")
-    .retain(|handle| {
+  ABORT_HANDLES.lock().expect("Failed to lock ABORT_HANDLES to abort all handles").retain(
+    |handle| {
       handle.abort();
       println!("Suspend command aborted successfully!");
       false
-    });
+    },
+  );
 }
 
 #[post("/{action:poweroff|reboot|suspend}")]
@@ -48,18 +47,9 @@ async fn execute_command(
   let delay_arg = format!("+{}", delay);
 
   let command = match action.as_str() {
-    "poweroff" => Command {
-      name: "shutdown",
-      args: vec!["--poweroff", &delay_arg],
-    },
-    "reboot" => Command {
-      name: "shutdown",
-      args: vec!["--reboot", &delay_arg],
-    },
-    "suspend" => Command {
-      name: "systemctl",
-      args: vec!["suspend"],
-    },
+    "poweroff" => Command { name: "shutdown", args: vec!["--poweroff", &delay_arg] },
+    "reboot" => Command { name: "shutdown", args: vec!["--reboot", &delay_arg] },
+    "suspend" => Command { name: "systemctl", args: vec!["suspend"] },
     _ => return HttpResponse::BadRequest().finish(),
   };
 
@@ -139,30 +129,24 @@ async fn schedules(data: Data<AppState>) -> HttpResponse {
 
   match output {
     Ok(output) => {
-      let code = output
-        .status
-        .code()
-        .expect("Failed to get code from shutdown --show output");
+      let code = output.status.code().expect("Failed to get code from shutdown --show output");
 
       if code == 0 {
-        let output_text = String::from_utf8(output.stderr).expect("Failed to convert shutdown --show output to string");
+        let output_text = String::from_utf8(output.stderr)
+          .expect("Failed to convert shutdown --show output to string");
 
         // When system suspends and starts again, the 'show' option returns:
         // "suspend scheduled for (null), use 'shutdown -c' to cancel."
         if output_text.contains("suspend") {
           // Cancel pending shutdown action to reset the 'show' output
-          shell
-            .command("shutdown")
-            .arg("-c")
-            .output()
-            .await
-            .expect("Failed to cancel shutdown");
+          shell.command("shutdown").arg("-c").output().await.expect("Failed to cancel shutdown");
 
           return HttpResponse::Ok().json([] as [SystemSchedule; 0]);
         }
 
-        let (_, action, date) = regex_captures!(r#"(\w+)\s.+(\d{4}-\d{2}-\d{2}\s\d{2}:\d{2}:\d{2}).+"#, &output_text)
-          .expect("Failed to extract action and date from shutdown --show output");
+        let (_, action, date) =
+          regex_captures!(r#"(\w+)\s.+(\d{4}-\d{2}-\d{2}\s\d{2}:\d{2}:\d{2}).+"#, &output_text)
+            .expect("Failed to extract action and date from shutdown --show output");
 
         HttpResponse::Ok().json([SystemSchedule {
           action: match action {
@@ -172,16 +156,9 @@ async fn schedules(data: Data<AppState>) -> HttpResponse {
           date: Some(date.to_string()),
         }])
       } else {
-        if ABORT_HANDLES
-          .lock()
-          .expect("Failed to lock ABORT_HANDLES to get its length")
-          .len()
-          > 0
-        {
-          return HttpResponse::Ok().json([SystemSchedule {
-            action: String::from("suspend"),
-            date: None,
-          }]);
+        if ABORT_HANDLES.lock().expect("Failed to lock ABORT_HANDLES to get its length").len() > 0 {
+          return HttpResponse::Ok()
+            .json([SystemSchedule { action: String::from("suspend"), date: None }]);
         };
 
         HttpResponse::Ok().json([] as [SystemSchedule; 0])

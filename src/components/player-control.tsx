@@ -3,7 +3,7 @@ import type { PlayerInfo } from "../types";
 import { isUrl } from "../utils";
 import { IconButton, PlaybackRateControl, PositionControl, VolumeControl } from "./ui";
 
-export interface PlayerControlProps {
+interface PlayerControlProps {
   info: PlayerInfo;
 }
 

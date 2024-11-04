@@ -13,14 +13,13 @@ pub fn run() {
       let app_handle = app.handle().clone();
 
       std::thread::spawn(|| {
-        tauri::async_runtime::block_on(server::init(app_handle)).expect("HTTP server failed to start or crashed");
+        tauri::async_runtime::block_on(server::init(app_handle))
+          .expect("HTTP server failed to start or crashed");
       });
 
       Ok(())
     });
   }
 
-  builder
-    .run(tauri::generate_context!())
-    .expect("error while running the application");
+  builder.run(tauri::generate_context!()).expect("error while running the application");
 }

@@ -68,10 +68,7 @@ async fn list() -> HttpResponse {
         .artists()
         .map(|artists| artists.iter().map(|artist| artist.to_string()).collect()),
       length: metadata.length().map(|length| length.as_secs()),
-      position: player
-        .checked_get_position()
-        .unwrap_or(None)
-        .map(|position| position.as_secs()),
+      position: player.checked_get_position().unwrap_or(None).map(|position| position.as_secs()),
       volume: player.checked_get_volume().unwrap_or(None).map(|value| value * 100.0),
       status: player.get_playback_status().map_or(None, |status| {
         Some(match status {
@@ -81,9 +78,7 @@ async fn list() -> HttpResponse {
         })
       }),
       playback_rate: player.checked_get_playback_rate().unwrap_or(None),
-      fullscreen: player
-        .get_fullscreen()
-        .map_or(false, |fullscreen| fullscreen.unwrap_or(false)),
+      fullscreen: player.get_fullscreen().map_or(false, |fullscreen| fullscreen.unwrap_or(false)),
       can_play: player.can_play().unwrap_or(false),
       can_pause: player.can_pause().unwrap_or(false),
       can_stop: player.can_stop().unwrap_or(false),
@@ -112,7 +107,9 @@ struct ExecuteActionPayload {
   rate: Option<f64>,
 }
 
-#[post("/{id}/{action:play|pause|next|previous|quit|volume|fullscreen|position|raise|playback-rate}")]
+#[post(
+  "/{id}/{action:play|pause|next|previous|quit|volume|fullscreen|position|raise|playback-rate}"
+)]
 async fn execute_action(
   (path, payload): (web::Path<(String, String)>, web::Json<ExecuteActionPayload>),
 ) -> HttpResponse {
@@ -143,9 +140,8 @@ async fn execute_action(
     }
     "fullscreen" => {
       if player.can_set_fullscreen().unwrap_or(false) {
-        let fullscreen_enabled = player
-          .get_fullscreen()
-          .map_or(false, |fullscreen| fullscreen.unwrap_or(false));
+        let fullscreen_enabled =
+          player.get_fullscreen().map_or(false, |fullscreen| fullscreen.unwrap_or(false));
 
         player.set_fullscreen(!fullscreen_enabled)
       } else {
@@ -155,7 +151,8 @@ async fn execute_action(
     "position" => {
       if let Some(position) = payload.position {
         let Ok(metadata) = player.get_metadata() else {
-          return HttpResponse::InternalServerError().body(format!("Failed to get metadata of the player {id}"));
+          return HttpResponse::InternalServerError()
+            .body(format!("Failed to get metadata of the player {id}"));
         };
         let length = metadata.length().expect("Failed to get metadata length").as_secs();
         let track_id = metadata.track_id().expect("Failed to get track id");

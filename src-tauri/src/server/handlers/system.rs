@@ -1,4 +1,5 @@
 use std::{
+  io,
   sync::{LazyLock, Mutex},
   time::Duration,
 };
@@ -37,7 +38,7 @@ fn abort_all_handles() {
   );
 }
 
-#[post("/{action:poweroff|reboot|suspend}")]
+#[post("/state/{action:poweroff|reboot|suspend}")]
 async fn execute_command(
   (action, payload, data): (Path<String>, Json<ExecuteCommandPayload>, Data<AppState>),
 ) -> HttpResponse {
@@ -91,7 +92,7 @@ async fn execute_command(
   }
 }
 
-#[get("/{action:poweroff|reboot|suspend}/cancel")]
+#[get("/state/{action:poweroff|reboot|suspend}/cancel")]
 async fn cancel_command((action, data): (Path<String>, Data<AppState>)) -> HttpResponse {
   let shell = data.tauri.shell();
   let action = action.to_string();
@@ -165,5 +166,85 @@ async fn schedules(data: Data<AppState>) -> HttpResponse {
       }
     }
     Err(err) => HttpResponse::InternalServerError().json(err),
+  }
+}
+
+#[derive(Deserialize, Serialize)]
+struct GlobalVolume {
+  value: u8,
+}
+
+#[get("/volume")]
+async fn get_volume(data: Data<AppState>) -> HttpResponse {
+  let shell = data.tauri.shell();
+  let result = shell.command("amixer").args(["sget", "Master"]).output().await.and_then(|output| {
+    if output.status.success() {
+      let text = String::from_utf8(output.stdout).unwrap();
+      let (_, value) = regex_captures!(r#"\[(\d+)%\]"#, &text).unwrap();
+
+      Ok(value.parse::<u8>().unwrap())
+    } else {
+      let message = String::from_utf8(output.stderr).unwrap();
+
+      Err(tauri_plugin_shell::Error::Io(std::io::Error::new(std::io::ErrorKind::Other, message)))
+    }
+  });
+
+  match result {
+    Ok(value) => HttpResponse::Ok().json(GlobalVolume { value }),
+    Err(err) => HttpResponse::InternalServerError().body(err.to_string()),
+  }
+}
+
+#[post("/volume")]
+async fn change_volume((payload, data): (Json<GlobalVolume>, Data<AppState>)) -> HttpResponse {
+  let shell = data.tauri.shell();
+  let result = shell
+    .command("amixer")
+    .args(["sset", "Master", &format!("{}%", payload.value)])
+    .output()
+    .await
+    .and_then(|output| {
+      if output.status.success() {
+        Ok(())
+      } else {
+        let message = String::from_utf8(output.stderr).unwrap();
+        Err(io::Error::new(io::ErrorKind::Other, message).into())
+      }
+    });
+
+  match result {
+    Ok(_) => HttpResponse::Ok().finish(),
+    Err(err) => HttpResponse::InternalServerError().body(err.to_string()),
+  }
+}
+
+#[derive(Deserialize)]
+struct SwitchDisplaySource {
+  source: String,
+}
+
+#[post("/display/source/switch")]
+async fn switch_display_source(
+  (payload, data): (Json<SwitchDisplaySource>, Data<AppState>),
+) -> HttpResponse {
+  let shell = data.tauri.shell();
+  let result = shell
+    .command("ddcutil")
+    .args(["-b", "11", "setvcp", "0x60", payload.source.as_str()])
+    .output()
+    .await
+    .and_then(|output| {
+      if output.status.success() {
+        Ok(())
+      } else {
+        let message = String::from_utf8(output.stderr).unwrap();
+        Err(tauri_plugin_shell::Error::Io(std::io::Error::new(std::io::ErrorKind::Other, message)))
+      }
+    });
+
+  match result {
+    Ok(_) => HttpResponse::Ok().finish(),
+    Err(err) => HttpResponse::InternalServerError().body(err.to_string()),
   }
 }

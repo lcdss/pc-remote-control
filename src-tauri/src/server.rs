@@ -38,7 +38,10 @@ pub async fn init(tauri: AppHandle) -> Result<()> {
         web::scope("/system")
           .service(handlers::system::execute_command)
           .service(handlers::system::cancel_command)
-          .service(handlers::system::schedules),
+          .service(handlers::system::schedules)
+          .service(handlers::system::get_volume)
+          .service(handlers::system::change_volume)
+          .service(handlers::system::switch_display_source),
       )
       .service(
         web::scope("/media-players")

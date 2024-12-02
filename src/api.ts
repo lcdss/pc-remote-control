@@ -27,11 +27,23 @@ interface ExecuteSystemActionInput {
 }
 
 export function executeSystemAction({ action, delay }: ExecuteSystemActionInput) {
-  return client.post(`system/${action}`, { json: { delay } }).json();
+  return client.post(`system/state/${action}`, { json: { delay } }).json();
 }
 
 export function cancelSystemAction({ action }: { action: SystemAction }) {
-  return client.get(`system/${action}/cancel`).json();
+  return client.get(`system/state/${action}/cancel`).json();
+}
+
+export function switchDisplayInputSource({ source }: { source: string }) {
+  return client.post("system/display/source/switch", { json: { source } }).json();
+}
+
+export function getGlobalVolume() {
+  return client.get("system/volume").json<{ value: number }>();
+}
+
+export function changeGlobalVolume({ value }: { value: number }) {
+  return client.post("system/volume", { json: { value } }).json();
 }
 
 export function listSchedules() {

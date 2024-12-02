@@ -3,7 +3,6 @@ mod server;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-  #[cfg(target_os = "linux")]
   #[allow(unused_mut)]
   let mut builder = tauri::Builder::default();
 

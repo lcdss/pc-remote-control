@@ -1,5 +1,7 @@
 import useSWRImmutable from "swr/immutable";
 import { ping } from "../api";
+import { DisplayInputSource } from "./display-input-source";
+import { GlobalVolume } from "./global-volume";
 import { MediaPlayers } from "./media-players";
 import { Schedule } from "./schedule";
 
@@ -23,6 +25,8 @@ export function App() {
       <h2 className="m-0 mb-2">System</h2>
       <div className="mb-5 border-1 border-light-700 border-solid p-2">
         <Schedule />
+        <DisplayInputSource />
+        <GlobalVolume />
       </div>
       <h2 className="m-0 mb-2">Media Players</h2>
       <div className="border-1 border-light-700 border-solid p-2">

@@ -26,17 +26,8 @@ struct Command<'a> {
   args: Vec<&'a str>,
 }
 
-static ABORT_HANDLES: LazyLock<Mutex<Vec<AbortHandle>>> = LazyLock::new(|| Mutex::new(Vec::new()));
-
-fn abort_all_handles() {
-  ABORT_HANDLES.lock().expect("Failed to lock ABORT_HANDLES to abort all handles").retain(
-    |handle| {
-      handle.abort();
-      println!("Suspend command aborted successfully!");
-      false
-    },
-  );
-}
+static SUSPEND_ABORT_HANDLE: LazyLock<Mutex<Option<AbortHandle>>> =
+  LazyLock::new(|| Mutex::new(None));
 
 #[post("/state/{action:poweroff|reboot|suspend}")]
 async fn execute_command(
@@ -68,14 +59,24 @@ async fn execute_command(
         Ok(_) => println!("Delayed {} executed successfully after {} minutes!", action, delay),
         Err(err) => eprintln!("Failed to execute delayed {action} command: {err}"),
       }
+
+      let mut abort_handle = SUSPEND_ABORT_HANDLE
+        .lock()
+        .expect("Failed to lock SUSPEND_ABORT_HANDLE to untrack the handle");
+
+      *abort_handle = None;
     });
 
-    abort_all_handles();
+    // Keep track of the abort handle so that we can know there's a pending suspend command and
+    // abort it if needed
+    let mut abort_handle =
+      SUSPEND_ABORT_HANDLE.lock().expect("Failed to lock SUSPEND_ABORT_HANDLE to add a new handle");
 
-    ABORT_HANDLES
-      .lock()
-      .expect("Failed to lock ABORT_HANDLES to add a new handle")
-      .push(handle.abort_handle());
+    if abort_handle.is_some() && !abort_handle.as_ref().unwrap().is_finished() {
+      abort_handle.as_ref().unwrap().abort();
+    }
+
+    abort_handle.replace(handle.abort_handle());
 
     return HttpResponse::Ok().finish();
   }
@@ -99,8 +100,16 @@ async fn cancel_command((action, data): (Path<String>, Data<AppState>)) -> HttpR
 
   match action.as_str() {
     "suspend" => {
-      abort_all_handles();
+      let mut abort_handle =
+        SUSPEND_ABORT_HANDLE.lock().expect("Failed to lock SUSPEND_ABORT_HANDLE");
 
+      if abort_handle.is_some() && !abort_handle.as_ref().unwrap().is_finished() {
+        abort_handle.as_ref().unwrap().abort();
+      }
+
+      *abort_handle = None;
+
+      println!("Command suspend cancelled successfully!");
       HttpResponse::Ok().finish()
     }
     _ => match shell.command("shutdown").arg("-c").output().await {
@@ -157,7 +166,7 @@ async fn schedules(data: Data<AppState>) -> HttpResponse {
           date: Some(date.to_string()),
         }])
       } else {
-        if ABORT_HANDLES.lock().expect("Failed to lock ABORT_HANDLES to get its length").len() > 0 {
+        if SUSPEND_ABORT_HANDLE.lock().expect("Failed to lock SUSPEND_ABORT_HANDLE").is_some() {
           return HttpResponse::Ok()
             .json([SystemSchedule { action: String::from("suspend"), date: None }]);
         };

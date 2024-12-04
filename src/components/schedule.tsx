@@ -50,6 +50,7 @@ export function Schedule() {
           type="number"
           name="delay"
           defaultValue={1}
+          min={0}
           onChange={(e) => setDelay(e.target.valueAsNumber)}
         />
       </fieldset>

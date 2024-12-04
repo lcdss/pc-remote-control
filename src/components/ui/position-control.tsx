@@ -14,7 +14,7 @@ export function PositionControl({ className, value, max, onChange }: PositionCon
       className={className}
       value={value}
       max={max}
-      leftAddon={<span className="mr-1 text-xs">{secondsToTime(value)}</span>}
+      leftAddon={(newValue) => <span className="mr-1 text-xs">{secondsToTime(newValue)}</span>}
       rightAddon={<span className="ml-1 text-xs">{secondsToTime(max)}</span>}
       onChange={onChange}
     />

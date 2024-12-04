@@ -13,16 +13,16 @@ export function PlayerControl({ info }: PlayerControlProps) {
   return (
     <div className="rounded-sm border border-rose-700 border-solid p-2">
       <div className="flex">
-        {info.artUrl && isUrl(info.artUrl) && <img className="max-h-57 pr-3" src={info.artUrl} alt="" />}
-        <div className="w-full">
+        {info.artUrl && isUrl(info.artUrl) && (
+          <img className="h-100 max-h-64 max-w-1/3 object-cover" src={info.artUrl} alt="" />
+        )}
+        <div className="w-full pl-3">
           <div className="relative">
-            <h3 className="mt-0 w-full text-center">
-              {info.id}
-              {artists.length > 0 ? ` - ${artists.join(", ")}` : ""}
-              {info.title ? ` - ${info.title}` : ""}
-            </h3>
+            <h6 className="mt-0 mb-0">{info.id}</h6>
+            {info.artists && info.artists.length > 0 && <h6 className="mt-0 mb-0 text-center">{artists.join(", ")}</h6>}
+            {info.title && <h3 className="mt-0 mb-0 text-center">{info.title}</h3>}
             {(info.canQuit || info.canSetFullscreen || info.canRaise) && (
-              <div className="absolute top--1 right--1 flex w-15 justify-end">
+              <div className="absolute top-0 right-0 flex">
                 {info.canSetFullscreen && (
                   <IconButton
                     title="Fullscreen"

@@ -9,8 +9,8 @@ export interface SliderProps {
   value?: number;
   className?: string;
   renderValue?: (value: number) => ReactNode;
-  leftAddon?: ReactNode;
-  rightAddon?: ReactNode;
+  leftAddon?: ((value: number) => ReactNode) | ReactNode;
+  rightAddon?: ((value: number) => ReactNode) | ReactNode;
   onChange?: (newValue: number) => void;
 }
 
@@ -27,17 +27,18 @@ export function Slider({
   onChange,
 }: SliderProps) {
   const [newValue, setNewValue] = useState(() => value ?? initialValue);
+  const [changingValue, setChangingValue] = useState(false);
 
   useEffect(() => {
-    if (value) {
+    if (value && !changingValue) {
       setNewValue(value);
     }
-  }, [value]);
+  }, [value, changingValue]);
 
   return (
     <div className={clsx("text-center", className)}>
       <div className="flex items-center space-x-2">
-        {leftAddon}
+        {typeof leftAddon === "function" ? leftAddon(newValue) : leftAddon}
         <input
           className="w-full cursor-pointer accent-rose-600"
           type="range"
@@ -48,14 +49,22 @@ export function Slider({
           onChange={(e) => {
             setNewValue(e.target.valueAsNumber);
           }}
+          onMouseDown={() => {
+            setChangingValue(true);
+          }}
+          onTouchStart={() => {
+            setChangingValue(true);
+          }}
           onMouseUp={() => {
             onChange?.(newValue);
+            setChangingValue(false);
           }}
           onTouchEnd={() => {
             onChange?.(newValue);
+            setChangingValue(false);
           }}
         />
-        {rightAddon}
+        {typeof rightAddon === "function" ? rightAddon(newValue) : rightAddon}
       </div>
       {renderValue?.(newValue)}
     </div>

@@ -12,16 +12,16 @@
   "dependencies": {
     "clsx": "^2.1.1",
     "ky": "^1.7.2",
-    "react": "^18.3.1",
-    "react-dom": "^18.3.1",
+    "react": "rc",
+    "react-dom": "rc",
     "swr": "^2.2.5"
   },
   "devDependencies": {
     "@biomejs/biome": "^1.9.4",
     "@million/lint": "^1.0.13",
     "@tauri-apps/cli": "^2.1.0",
-    "@types/react": "^18.3.12",
-    "@types/react-dom": "^18.3.1",
+    "@types/react": "npm:types-react@rc",
+    "@types/react-dom": "npm:types-react-dom@rc",
     "@vitejs/plugin-react": "^4.3.4",
     "typescript": "^5.7.2",
     "unocss": "^0.65.0",

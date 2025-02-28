@@ -78,7 +78,7 @@ async fn list() -> HttpResponse {
         })
       }),
       playback_rate: player.checked_get_playback_rate().unwrap_or(None),
-      fullscreen: player.get_fullscreen().map_or(false, |fullscreen| fullscreen.unwrap_or(false)),
+      fullscreen: player.get_fullscreen().is_ok_and(|fullscreen| fullscreen.unwrap_or(false)),
       can_play: player.can_play().unwrap_or(false),
       can_pause: player.can_pause().unwrap_or(false),
       can_stop: player.can_stop().unwrap_or(false),
@@ -141,7 +141,7 @@ async fn execute_action(
     "fullscreen" => {
       if player.can_set_fullscreen().unwrap_or(false) {
         let fullscreen_enabled =
-          player.get_fullscreen().map_or(false, |fullscreen| fullscreen.unwrap_or(false));
+          player.get_fullscreen().is_ok_and(|fullscreen| fullscreen.unwrap_or(false));
 
         player.set_fullscreen(!fullscreen_enabled)
       } else {

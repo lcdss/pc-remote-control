@@ -25,6 +25,9 @@ serde = "^1.0.218"
 tauri-plugin-shell = "^2.2.0"
 tokio = "^1.43.0"
 
+[profile.dev]
+incremental = true
+
 [profile.release]
 panic = "abort"
 codegen-units = 1

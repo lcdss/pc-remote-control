@@ -41,7 +41,7 @@ async fn execute_command(
   let command = match action.as_str() {
     "poweroff" => Command { name: "shutdown", args: vec!["--poweroff", &delay_arg] },
     "reboot" => Command { name: "shutdown", args: vec!["--reboot", &delay_arg] },
-    "suspend" => Command { name: "systemctl", args: vec!["suspend"] },
+    "suspend" => Command { name: "systemctl", args: vec!["suspend", "--force"] },
     _ => return HttpResponse::BadRequest().finish(),
   };
 

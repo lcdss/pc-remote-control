@@ -195,7 +195,7 @@ async fn get_volume(data: Data<AppState>) -> HttpResponse {
     } else {
       let message = String::from_utf8(output.stderr).unwrap();
 
-      Err(tauri_plugin_shell::Error::Io(std::io::Error::new(std::io::ErrorKind::Other, message)))
+      Err(tauri_plugin_shell::Error::Io(std::io::Error::other(message)))
     }
   });
 
@@ -218,7 +218,7 @@ async fn change_volume((payload, data): (Json<GlobalVolume>, Data<AppState>)) ->
         Ok(())
       } else {
         let message = String::from_utf8(output.stderr).unwrap();
-        Err(io::Error::new(io::ErrorKind::Other, message).into())
+        Err(io::Error::other(message).into())
       }
     });
 
@@ -233,14 +233,64 @@ struct SwitchDisplaySource {
   source: String,
 }
 
+#[derive(Debug)]
+struct Monitor {
+  name: String,
+  bus: u32,
+}
+
 #[post("/display/source/switch")]
 async fn switch_display_source(
   (payload, data): (Json<SwitchDisplaySource>, Data<AppState>),
 ) -> HttpResponse {
   let shell = data.tauri.shell();
+  // Find the bus number of the display we want to change the source input
+  let monitors = shell
+    .command("ddcutil")
+    .args(["detect", "--brief"])
+    .output()
+    .await
+    .and_then(|output| {
+      let text = String::from_utf8_lossy(&output.stdout);
+      let mut items = Vec::new();
+      let mut current_bus = 0;
+      let mut current_name = String::new();
+
+      for line in text.lines() {
+        let line = line.trim();
+
+        if line.starts_with("Display") && (!current_name.is_empty() || current_bus != 0) {
+          return Err(tauri_plugin_shell::Error::Io(std::io::Error::other(
+            "Could not parse ddcutil detect output",
+          )));
+        }
+
+        if line.starts_with("I2C bus:") {
+          if let Some(pos) = line.find("/dev/i2c-") {
+            let num_str = &line[pos + "/dev/i2c-".len()..];
+            if let Ok(num) = num_str.parse::<u32>() {
+              current_bus = num;
+            }
+          }
+        }
+
+        if line.starts_with("Monitor:") {
+          current_name = line.strip_prefix("Monitor:").unwrap().trim().to_string();
+          items.push(Monitor { name: current_name.clone(), bus: current_bus });
+          current_name = "".into();
+          current_bus = 0;
+        }
+      }
+
+      Ok(items)
+    })
+    .unwrap();
+
+  let bus = monitors.iter().find(|m| m.name.contains("DELL")).map(|m| m.bus).unwrap();
+
   let result = shell
     .command("ddcutil")
-    .args(["-b", "11", "setvcp", "0x60", payload.source.as_str()])
+    .args(["-b", bus.to_string().as_str(), "setvcp", "0x60", payload.source.as_str()])
     .output()
     .await
     .and_then(|output| {
@@ -248,7 +298,7 @@ async fn switch_display_source(
         Ok(())
       } else {
         let message = String::from_utf8(output.stderr).unwrap();
-        Err(tauri_plugin_shell::Error::Io(std::io::Error::new(std::io::ErrorKind::Other, message)))
+        Err(tauri_plugin_shell::Error::Io(std::io::Error::other(message)))
       }
     });
 

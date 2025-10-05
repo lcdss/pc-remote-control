@@ -46,16 +46,13 @@ export function changeGlobalVolume({ value }: { value: number }) {
   return client.post("system/volume", { json: { value } }).json();
 }
 
-export function listSchedules() {
-  return client
-    .get("system/schedules")
-    .json<SystemSchedule[]>()
-    .then((data) => {
-      return data.map((item) => ({
-        ...item,
-        date: new Date(item.date).toLocaleString(),
-      }));
-    });
+export async function listSchedules() {
+  const data = await client.get("system/schedules").json<SystemSchedule[]>();
+
+  return data.map((item) => ({
+    ...item,
+    date: new Date(item.date).toLocaleString(),
+  }));
 }
 
 export function listMediaPlayers() {

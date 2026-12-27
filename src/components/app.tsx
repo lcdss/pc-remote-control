@@ -1,13 +1,22 @@
 import useSWRImmutable from "swr/immutable";
 import { ping } from "../api";
+import { isLocal, setConnection, useConnection } from "../connection";
+import { Connect } from "./connect";
+import { DisplayBrightness } from "./display-brightness";
 import { DisplayInputSource } from "./display-input-source";
 import { GlobalVolume } from "./global-volume";
 import { MediaPlayers } from "./media-players";
 import { Schedule } from "./schedule";
-import { DisplayBrightness } from "./display-brightness"
+import { Button } from "./ui";
 
 export function App() {
-  const { error, isLoading } = useSWRImmutable("/", ping, {
+  const connection = useConnection();
+
+  return connection ? <Remote key={connection.address} address={connection.address} /> : <Connect />;
+}
+
+function Remote({ address }: { address: string }) {
+  const { error, isLoading } = useSWRImmutable(["/", address], ping, {
     refreshInterval: 5000,
     dedupingInterval: 5000,
     errorRetryInterval: 5000,
@@ -18,20 +27,25 @@ export function App() {
   }
 
   if (error) {
-    return <div className="p-2 text-white">Server can't be reached</div>;
+    return (
+      <div className="flex flex-col gap-3 p-2 text-white">
+        <span>Server can't be reached at {address}</span>
+        {!isLocal && <Button onClick={() => setConnection(null)}>Change address</Button>}
+      </div>
+    );
   }
 
   return (
     <div className="p-2 text-white">
       <h2 className="m-0 mb-2">System</h2>
-      <div className="mb-5 border-1 border-light-700 border-solid p-2">
+      <div className="border-light-700 mb-5 border-1 border-solid p-2">
         <Schedule />
         <DisplayInputSource />
         <DisplayBrightness />
         <GlobalVolume />
       </div>
       <h2 className="m-0 mb-2">Media Players</h2>
-      <div className="border-1 border-light-700 border-solid p-2">
+      <div className="border-light-700 border-1 border-solid p-2">
         <MediaPlayers />
       </div>
     </div>

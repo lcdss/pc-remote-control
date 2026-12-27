@@ -3,8 +3,8 @@ A desktop (linux) and mobile (android) app that allow you to turn on/off, restar
 
 # Checklist
 - [x] Support for android
-- [ ] Change system volume
-- [ ] Allow user to define hostname and port
+- [x] Change system volume
+- [x] Allow user to define hostname and port
 - [ ] Add a simple auth solution to avoid unauthorized access
 - [ ] Turn on the computer
 - [ ] Use WS/mpris events to increase

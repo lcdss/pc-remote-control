@@ -12,7 +12,7 @@ struct AppState {
   tauri: AppHandle,
 }
 
-const PORT: u16 = 1111;
+pub const PORT: u16 = 1111;
 
 pub async fn init(tauri: AppHandle) -> Result<()> {
   let app_data = web::Data::new(AppState { tauri });

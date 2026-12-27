@@ -1,4 +1,4 @@
-import useSWRImmutable from "swr/immutable";
+import useSWR from "swr";
 import { ping } from "../api";
 import { isLocal, setConnection, useConnection } from "../connection";
 import { Access } from "./access";
@@ -26,7 +26,7 @@ export function App() {
 }
 
 function Remote({ address }: { address: string }) {
-  const { error, isLoading } = useSWRImmutable(["/", address], ping, {
+  const { error, isLoading } = useSWR(["/", address], ping, {
     refreshInterval: 5000,
     dedupingInterval: 5000,
     errorRetryInterval: 5000,

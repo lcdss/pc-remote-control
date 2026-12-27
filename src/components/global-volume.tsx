@@ -1,9 +1,9 @@
-import useSWRImmutable from "swr/immutable";
+import useSWR from "swr";
 import { changeGlobalVolume, getGlobalVolume } from "../api";
 import { VolumeControl } from "./ui";
 
 export function GlobalVolume() {
-  const { data } = useSWRImmutable("/system/volume", getGlobalVolume, {
+  const { data } = useSWR("/system/volume", getGlobalVolume, {
     refreshInterval: 250,
     dedupingInterval: 250,
     errorRetryInterval: 250,

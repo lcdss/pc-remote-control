@@ -1,11 +1,11 @@
 import { useState } from "react";
-import useSWRImmutable from "swr/immutable";
+import useSWR from "swr";
 import { cancelSystemAction, executeSystemAction, listSchedules } from "../api";
 import { Button } from "./ui";
 
 export function Schedule() {
   const [delay, setDelay] = useState(1);
-  const { data, error, isLoading } = useSWRImmutable("/system/schedules", listSchedules, {
+  const { data, error, isLoading } = useSWR("/system/schedules", listSchedules, {
     refreshInterval: 500,
     dedupingInterval: 500,
     errorRetryInterval: 500,

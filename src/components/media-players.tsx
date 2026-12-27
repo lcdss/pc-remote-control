@@ -1,9 +1,9 @@
-import useSWRImmutable from "swr/immutable";
+import useSWR from "swr";
 import { listMediaPlayers } from "../api";
 import { PlayerControl } from "./player-control";
 
 export function MediaPlayers() {
-  const { data, error, isLoading } = useSWRImmutable("/media-players", listMediaPlayers, {
+  const { data, error, isLoading } = useSWR("/media-players", listMediaPlayers, {
     refreshInterval: 250,
     dedupingInterval: 250,
     errorRetryInterval: 250,

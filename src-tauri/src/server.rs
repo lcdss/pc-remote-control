@@ -1,3 +1,4 @@
+mod error;
 mod handlers;
 
 use actix_cors::Cors;
@@ -17,14 +18,13 @@ pub async fn init(tauri: AppHandle) -> Result<()> {
   let http_server = HttpServer::new(move || {
     let cors = Cors::default()
       .allowed_origin_fn(|value, _| {
-        let origin = &value.to_str().unwrap();
-
         [
           "http://localhost:1420",  // Browser and Linux dev builds
           "http://tauri.localhost", // Android dev, debug and release builds; Linux debug build
           "tauri://localhost",      // Linux release build
         ]
-        .contains(origin)
+        .iter()
+        .any(|origin| value == origin)
       })
       .allowed_methods(["GET", "POST"])
       .allowed_headers([header::ACCEPT, header::CONTENT_TYPE])

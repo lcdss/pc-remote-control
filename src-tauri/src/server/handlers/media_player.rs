@@ -4,6 +4,8 @@ use actix_web::{get, post, web, HttpResponse};
 use mpris::{PlaybackStatus, PlayerFinder};
 use serde::{Deserialize, Serialize};
 
+use crate::server::error::ApiError;
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct Player {
@@ -43,14 +45,8 @@ struct Player {
 }
 
 #[get("")]
-async fn list() -> HttpResponse {
-  let Ok(player_finder) = PlayerFinder::new() else {
-    return HttpResponse::InternalServerError().body("Failed to create player finder");
-  };
-
-  let Ok(players) = player_finder.find_all() else {
-    return HttpResponse::InternalServerError().body("Failed to find players");
-  };
+async fn list() -> Result<HttpResponse, ApiError> {
+  let players = PlayerFinder::new()?.find_all()?;
 
   let data = players.iter().filter_map(|player| {
     let Ok(metadata) = player.get_metadata() else {
@@ -94,7 +90,7 @@ async fn list() -> HttpResponse {
     })
   });
 
-  HttpResponse::Ok().json(data.collect::<Vec<Player>>())
+  Ok(HttpResponse::Ok().json(data.collect::<Vec<Player>>()))
 }
 
 #[derive(Debug, Deserialize)]
@@ -112,14 +108,10 @@ struct ExecuteActionPayload {
 )]
 async fn execute_action(
   (path, payload): (web::Path<(String, String)>, web::Json<ExecuteActionPayload>),
-) -> HttpResponse {
+) -> Result<HttpResponse, ApiError> {
   let (id, action) = path.into_inner();
-  let Ok(player_finder) = PlayerFinder::new() else {
-    return HttpResponse::InternalServerError().body("Failed to create player finder");
-  };
-  let Ok(player) = player_finder.find_by_name(id.as_str()) else {
-    return HttpResponse::InternalServerError().body(format!("Failed to find the player {id}"));
-  };
+  let player = PlayerFinder::new()?.find_by_name(&id)?;
+  let unsupported = || ApiError::BadRequest(format!("The player doesn't support {action}"));
 
   let result = match action.as_str() {
     "play" => player.checked_play(),
@@ -128,67 +120,61 @@ async fn execute_action(
     "previous" => player.checked_previous(),
     "quit" => player.checked_quit(),
     "volume" => {
-      if let Some(volume) = payload.volume {
-        if !(0..=100).contains(&volume) {
-          return HttpResponse::BadRequest().body("Volume out of bounds");
-        }
+      let volume = required(payload.volume, "Volume")?;
 
-        player.set_volume_checked(volume as f64 / 100.0)
-      } else {
-        return HttpResponse::BadRequest().body("Volume not specified");
+      if volume > 100 {
+        return Err(ApiError::BadRequest("Volume out of bounds".into()));
       }
+
+      player.set_volume_checked(volume as f64 / 100.0)
     }
     "fullscreen" => {
-      if player.can_set_fullscreen().unwrap_or(false) {
-        let fullscreen_enabled =
-          player.get_fullscreen().is_ok_and(|fullscreen| fullscreen.unwrap_or(false));
-
-        player.set_fullscreen(!fullscreen_enabled)
-      } else {
-        return HttpResponse::BadRequest().body(format!("The player doesn't support {action}"));
+      if !player.can_set_fullscreen().unwrap_or(false) {
+        return Err(unsupported());
       }
+
+      let fullscreen_enabled =
+        player.get_fullscreen().is_ok_and(|fullscreen| fullscreen.unwrap_or(false));
+
+      player.set_fullscreen(!fullscreen_enabled)
     }
     "position" => {
-      if let Some(position) = payload.position {
-        let Ok(metadata) = player.get_metadata() else {
-          return HttpResponse::InternalServerError()
-            .body(format!("Failed to get metadata of the player {id}"));
-        };
-        let length = metadata.length().expect("Failed to get metadata length").as_secs();
-        let track_id = metadata.track_id().expect("Failed to get track id");
+      let position = Duration::from_secs(required(payload.position, "Position")?);
+      let metadata = player.get_metadata()?;
+      let (Some(length), Some(track_id)) = (metadata.length(), metadata.track_id()) else {
+        return Err(ApiError::BadRequest("The current track can't be seeked".into()));
+      };
 
-        if !(0..=length).contains(&position) {
-          return HttpResponse::BadRequest().body("Position out of bounds");
-        }
-
-        player.checked_set_position(track_id, &Duration::from_secs(position))
-      } else {
-        return HttpResponse::BadRequest().body("Position not specified");
+      if position > length {
+        return Err(ApiError::BadRequest("Position out of bounds".into()));
       }
+
+      player.checked_set_position(track_id, &position)
     }
     "raise" => {
-      if player.can_raise().unwrap_or(false) {
-        player.checked_raise()
-      } else {
-        return HttpResponse::BadRequest().body(format!("The player doesn't support {action}"));
+      if !player.can_raise().unwrap_or(false) {
+        return Err(unsupported());
       }
+
+      player.checked_raise()
     }
     "playback-rate" => {
-      if let Some(rate) = payload.rate {
-        if player.can_set_playback_rate().unwrap_or(false) {
-          player.checked_set_playback_rate(rate)
-        } else {
-          return HttpResponse::BadRequest().body(format!("The player doesn't support {action}"));
-        }
-      } else {
-        return HttpResponse::BadRequest().body("Playback rate not specified");
+      let rate = required(payload.rate, "Playback rate")?;
+
+      if !player.can_set_playback_rate().unwrap_or(false) {
+        return Err(unsupported());
       }
+
+      player.checked_set_playback_rate(rate)
     }
-    _ => return HttpResponse::InternalServerError().finish(),
+    _ => return Err(unsupported()),
   };
 
-  match result {
-    Ok(_) => HttpResponse::Ok().finish(),
-    Err(_) => HttpResponse::BadRequest().body(format!("The player doesn't support {action}")),
-  }
+  result.map_err(|_| unsupported())?;
+
+  Ok(HttpResponse::Ok().finish())
+}
+
+fn required<T>(value: Option<T>, name: &str) -> Result<T, ApiError> {
+  value.ok_or_else(|| ApiError::BadRequest(format!("{name} not specified")))
 }

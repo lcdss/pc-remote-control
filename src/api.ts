@@ -10,7 +10,7 @@ import {
 } from "./types";
 
 const client = ky.create({
-  prefixUrl: "http://192.168.1.100:1111",
+  prefix: "http://192.168.1.100:1111",
   retry: 0,
   headers: {
     Accept: "application/json",
@@ -18,7 +18,7 @@ const client = ky.create({
 });
 
 export function ping() {
-  return client.get("").json();
+  return client.get("").text();
 }
 
 interface ExecuteSystemActionInput {
@@ -27,15 +27,15 @@ interface ExecuteSystemActionInput {
 }
 
 export function executeSystemAction({ action, delay }: ExecuteSystemActionInput) {
-  return client.post(`system/state/${action}`, { json: { delay } }).json();
+  return client.post(`system/state/${action}`, { json: { delay } }).text();
 }
 
 export function cancelSystemAction({ action }: { action: SystemAction }) {
-  return client.get(`system/state/${action}/cancel`).json();
+  return client.get(`system/state/${action}/cancel`).text();
 }
 
 export function switchDisplayInputSource({ source }: { source: string }) {
-  return client.post("system/display/source/switch", { json: { source } }).json();
+  return client.post("system/display/source/switch", { json: { source } }).text();
 }
 
 export function getGlobalVolume() {
@@ -43,7 +43,7 @@ export function getGlobalVolume() {
 }
 
 export function changeGlobalVolume({ value }: { value: number }) {
-  return client.post("system/volume", { json: { value } }).json();
+  return client.post("system/volume", { json: { value } }).text();
 }
 
 export async function listSchedules() {

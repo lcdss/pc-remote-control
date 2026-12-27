@@ -1,3 +1,5 @@
+mod command;
+mod display;
 mod error;
 mod handlers;
 

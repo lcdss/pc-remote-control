@@ -14,22 +14,9 @@ use tauri::AppHandle;
 use tauri_plugin_shell::ShellExt;
 use tokio::task::AbortHandle;
 
-use crate::server::{error::ApiError, AppState};
+use crate::server::{command::run, display::detect_monitors, error::ApiError, AppState};
 
 type ApiResult = Result<HttpResponse, ApiError>;
-
-/// Runs a program and returns its stdout, treating a non-zero exit as an error.
-async fn run(tauri: &AppHandle, program: &str, args: &[&str]) -> Result<String, ApiError> {
-  let output = tauri.shell().command(program).args(args).output().await?;
-
-  if !output.status.success() {
-    let stderr = String::from_utf8_lossy(&output.stderr);
-
-    return Err(ApiError::Internal(format!("{program} failed: {}", stderr.trim())));
-  }
-
-  Ok(String::from_utf8_lossy(&output.stdout).into_owned())
-}
 
 static PENDING_SUSPEND: LazyLock<Mutex<Option<AbortHandle>>> = LazyLock::new(|| Mutex::new(None));
 
@@ -171,58 +158,17 @@ struct SwitchDisplaySource {
   source: String,
 }
 
-#[derive(Debug)]
-struct Monitor {
-  name: String,
-  bus: u32,
-}
-
 #[post("/display/source/switch")]
 async fn switch_display_source(
   (payload, data): (Json<SwitchDisplaySource>, Data<AppState>),
 ) -> ApiResult {
-  let shell = data.tauri.shell();
-  // Find the bus number of the display we want to change the source input
-  let monitors =
-    shell.command("ddcutil").args(["detect", "--brief"]).output().await.and_then(|output| {
-      let text = String::from_utf8_lossy(&output.stdout);
-      let mut items = Vec::new();
-      let mut current_bus = 0;
-      let mut current_name = String::new();
+  let monitors = detect_monitors(&data.tauri).await?;
+  let monitor = monitors
+    .iter()
+    .find(|monitor| monitor.name.contains("DELL"))
+    .ok_or_else(|| ApiError::NotFound("Monitor not found".into()))?;
 
-      for line in text.lines() {
-        let line = line.trim();
-
-        if line.starts_with("Display") && (!current_name.is_empty() || current_bus != 0) {
-          return Err(tauri_plugin_shell::Error::Io(std::io::Error::other(
-            "Could not parse ddcutil detect output",
-          )));
-        }
-
-        if line.starts_with("I2C bus:") {
-          if let Some(pos) = line.find("/dev/i2c-") {
-            let num_str = &line[pos + "/dev/i2c-".len()..];
-            if let Ok(num) = num_str.parse::<u32>() {
-              current_bus = num;
-            }
-          }
-        }
-
-        if line.starts_with("Monitor:") {
-          current_name = line.trim_start_matches("Monitor:").trim().to_string();
-          items.push(Monitor { name: current_name.clone(), bus: current_bus });
-          current_name = "".into();
-          current_bus = 0;
-        }
-      }
-
-      Ok(items)
-    })?;
-
-  let bus = monitors.iter().find(|m| m.name.contains("DELL")).map(|m| m.bus);
-  let bus = bus.ok_or_else(|| ApiError::NotFound("Monitor not found".into()))?;
-
-  run(&data.tauri, "ddcutil", &["-b", &bus.to_string(), "setvcp", "0x60", &payload.source]).await?;
+  monitor.set_feature(&data.tauri, "0x60", &payload.source).await?;
 
   Ok(HttpResponse::Ok().finish())
 }
@@ -236,61 +182,9 @@ struct Brightness {
 async fn change_display_brightness(
   (payload, data): (Json<Brightness>, Data<AppState>),
 ) -> ApiResult {
-  let shell = data.tauri.shell();
-  // Find the bus number of the display we want to change the source input
-  let monitors =
-    shell.command("ddcutil").args(["detect", "--brief"]).output().await.and_then(|output| {
-      let text = String::from_utf8_lossy(&output.stdout);
-      let mut items = Vec::new();
-      let mut current_bus = 0;
-      let mut current_name = String::new();
-
-      for line in text.lines() {
-        let line = line.trim();
-
-        if line.starts_with("Display") && (!current_name.is_empty() || current_bus != 0) {
-          return Err(tauri_plugin_shell::Error::Io(std::io::Error::other(
-            "Could not parse ddcutil detect output",
-          )));
-        }
-
-        if line.starts_with("I2C bus:") {
-          if let Some(pos) = line.find("/dev/i2c-") {
-            let num_str = &line[pos + "/dev/i2c-".len()..];
-            if let Ok(num) = num_str.parse::<u32>() {
-              current_bus = num;
-            }
-          }
-        }
-
-        if line.starts_with("Monitor:") {
-          current_name = line.trim_start_matches("Monitor:").trim().to_string();
-          items.push(Monitor { name: current_name.clone(), bus: current_bus });
-          current_name = "".into();
-          current_bus = 0;
-        }
-      }
-
-      Ok(items)
-    })?;
-
-  let mut last_error = None;
-
-  for monitor in &monitors {
-    let result = shell
-      .command("ddcutil")
-      .args(["-b", &monitor.bus.to_string(), "setvcp", "10", &payload.value.to_string()])
-      .output()
-      .await;
-
-    if let Err(err) = result {
-      last_error = Some(err);
-      break;
-    }
+  for monitor in detect_monitors(&data.tauri).await? {
+    monitor.set_feature(&data.tauri, "10", &payload.value.to_string()).await?;
   }
 
-  match last_error {
-    None => Ok(HttpResponse::Ok().finish()),
-    Some(err) => Err(err.into()),
-  }
+  Ok(HttpResponse::Ok().finish())
 }

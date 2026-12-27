@@ -1,6 +1,6 @@
 import useSWR from "swr";
 import { ping } from "../api";
-import { isLocal, setConnection, useConnection } from "../connection";
+import { type Connection, isLocal, useConnection } from "../connection";
 import { Access } from "./access";
 import { Connect } from "./connect";
 import { DisplayBrightness } from "./display-brightness";
@@ -9,7 +9,9 @@ import { GlobalVolume } from "./global-volume";
 import { MediaPlayers } from "./media-players";
 import { Pair } from "./pair";
 import { Schedule } from "./schedule";
-import { Button } from "./ui";
+import { Unreachable } from "./unreachable";
+
+const RETRY_INTERVAL = 3000;
 
 export function App() {
   const connection = useConnection();
@@ -22,14 +24,17 @@ export function App() {
     return <Pair address={connection.address} />;
   }
 
-  return <Remote key={connection.address} address={connection.address} />;
+  return <Remote key={connection.address} connection={connection} />;
 }
 
-function Remote({ address }: { address: string }) {
-  const { error, isLoading } = useSWR(["/", address], ping, {
+function Remote({ connection }: { connection: Connection }) {
+  const { error, isLoading } = useSWR(["/", connection.address], ping, {
     refreshInterval: 5000,
     dedupingInterval: 5000,
-    errorRetryInterval: 5000,
+    // swr's own retry backs off for minutes, longer than the PC takes to boot
+    onErrorRetry: (_error, _key, _config, revalidate, options) => {
+      setTimeout(() => revalidate(options), RETRY_INTERVAL);
+    },
   });
 
   if (isLoading) {
@@ -37,12 +42,7 @@ function Remote({ address }: { address: string }) {
   }
 
   if (error) {
-    return (
-      <div className="flex flex-col gap-3 p-2 text-white">
-        <span>Server can't be reached at {address}</span>
-        {!isLocal && <Button onClick={() => setConnection(null)}>Change address</Button>}
-      </div>
-    );
+    return <Unreachable connection={connection} />;
   }
 
   return (

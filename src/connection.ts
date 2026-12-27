@@ -2,9 +2,16 @@ import { invoke } from "@tauri-apps/api/core";
 import { useSyncExternalStore } from "react";
 import { isTauriDesktop } from "./utils";
 
+export interface WakeTarget {
+  mac: string;
+  broadcast: string;
+}
+
 export interface Connection {
   address: string;
   key?: string;
+  /** What this device needs to turn the PC on. */
+  wake?: WakeTarget;
 }
 
 export interface PairingCode {
@@ -49,6 +56,10 @@ export async function loadLocalConnection() {
 
   current = await invoke<Connection>("local_connection");
   isLocal = true;
+}
+
+export function wake({ mac, broadcast }: WakeTarget) {
+  return invoke<void>("wake", { mac, broadcast });
 }
 
 export function startPairing() {

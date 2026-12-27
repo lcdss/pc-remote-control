@@ -2,10 +2,11 @@
 mod desktop;
 #[cfg(target_os = "linux")]
 mod server;
+mod wake;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-  let builder = tauri::Builder::default();
+  let builder = tauri::Builder::default().invoke_handler(tauri::generate_handler![wake::wake]);
 
   #[cfg(target_os = "linux")]
   let builder = builder
@@ -14,6 +15,7 @@ pub fn run() {
       desktop::local_connection,
       desktop::start_pairing,
       desktop::reset_access,
+      wake::wake,
     ])
     .setup(desktop::setup);
 

@@ -12,9 +12,9 @@ export function Pair({ address }: { address: string }) {
     const code = new FormData(event.currentTarget).get("code");
 
     try {
-      const { key } = await pair({ code: String(code) });
+      const { key, wake } = await pair({ code: String(code) });
 
-      setConnection({ address, key });
+      setConnection({ address, key, wake });
     } catch (err) {
       console.error(err);
       setFailed(true);

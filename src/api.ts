@@ -1,5 +1,5 @@
 import ky from "ky";
-import { getConnection, setConnection } from "./connection";
+import { getConnection, setConnection, type WakeTarget } from "./connection";
 import {
   isPlaybackRateCommand,
   isPositionCommand,
@@ -35,11 +35,11 @@ function client() {
 }
 
 export function ping() {
-  return client().get("").text();
+  return client().get("", { timeout: 2000 }).text();
 }
 
 export function pair({ code }: { code: string }) {
-  return client().post("pair", { json: { code } }).json<{ key: string }>();
+  return client().post("pair", { json: { code } }).json<{ key: string; wake?: WakeTarget }>();
 }
 
 interface ExecuteSystemActionInput {

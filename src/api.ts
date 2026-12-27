@@ -1,5 +1,5 @@
 import ky from "ky";
-import { getConnection } from "./connection";
+import { getConnection, setConnection } from "./connection";
 import {
   isPlaybackRateCommand,
   isPositionCommand,
@@ -11,17 +11,35 @@ import {
 } from "./types";
 
 function client() {
+  const { address, key } = getConnection() ?? {};
+
   return ky.create({
-    prefix: `http://${getConnection()?.address}`,
+    prefix: `http://${address}`,
     retry: 0,
     headers: {
       Accept: "application/json",
+      Authorization: key ? `Bearer ${key}` : undefined,
+    },
+    hooks: {
+      afterResponse: [
+        ({ response }) => {
+          const isCurrentKey = getConnection()?.key === key;
+
+          if (response.status === 401 && address && isCurrentKey) {
+            setConnection({ address });
+          }
+        },
+      ],
     },
   });
 }
 
 export function ping() {
   return client().get("").text();
+}
+
+export function pair({ code }: { code: string }) {
+  return client().post("pair", { json: { code } }).json<{ key: string }>();
 }
 
 interface ExecuteSystemActionInput {

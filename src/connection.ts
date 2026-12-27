@@ -1,8 +1,15 @@
-import { invoke, isTauri } from "@tauri-apps/api/core";
+import { invoke } from "@tauri-apps/api/core";
 import { useSyncExternalStore } from "react";
+import { isTauriDesktop } from "./utils";
 
 export interface Connection {
   address: string;
+  key?: string;
+}
+
+export interface PairingCode {
+  code: string;
+  address: string | null;
 }
 
 const STORAGE_KEY = "connection";
@@ -21,6 +28,14 @@ function readSaved(): Connection | null {
   return saved ? JSON.parse(saved) : null;
 }
 
+function save(connection: Connection | null) {
+  if (connection) {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(connection));
+  } else {
+    localStorage.removeItem(STORAGE_KEY);
+  }
+}
+
 function subscribe(listener: () => void) {
   listeners.add(listener);
 
@@ -28,12 +43,21 @@ function subscribe(listener: () => void) {
 }
 
 export async function loadLocalConnection() {
-  const local = isTauri() ? await invoke<Connection | null>("local_connection") : null;
-
-  if (local) {
-    isLocal = true;
-    current = local;
+  if (!isTauriDesktop) {
+    return;
   }
+
+  current = await invoke<Connection>("local_connection");
+  isLocal = true;
+}
+
+export function startPairing() {
+  return invoke<PairingCode>("start_pairing");
+}
+
+/** Disconnects every paired device. This window gets the new key right away. */
+export async function resetAccess() {
+  setConnection(await invoke<Connection>("reset_access"));
 }
 
 export function getConnection() {
@@ -43,10 +67,8 @@ export function getConnection() {
 export function setConnection(connection: Connection | null) {
   current = connection;
 
-  if (connection) {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(connection));
-  } else {
-    localStorage.removeItem(STORAGE_KEY);
+  if (!isLocal) {
+    save(connection);
   }
 
   for (const listener of listeners) {

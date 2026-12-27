@@ -1,18 +1,28 @@
 import useSWRImmutable from "swr/immutable";
 import { ping } from "../api";
 import { isLocal, setConnection, useConnection } from "../connection";
+import { Access } from "./access";
 import { Connect } from "./connect";
 import { DisplayBrightness } from "./display-brightness";
 import { DisplayInputSource } from "./display-input-source";
 import { GlobalVolume } from "./global-volume";
 import { MediaPlayers } from "./media-players";
+import { Pair } from "./pair";
 import { Schedule } from "./schedule";
 import { Button } from "./ui";
 
 export function App() {
   const connection = useConnection();
 
-  return connection ? <Remote key={connection.address} address={connection.address} /> : <Connect />;
+  if (!connection) {
+    return <Connect />;
+  }
+
+  if (!connection.key) {
+    return <Pair address={connection.address} />;
+  }
+
+  return <Remote key={connection.address} address={connection.address} />;
 }
 
 function Remote({ address }: { address: string }) {
@@ -48,6 +58,14 @@ function Remote({ address }: { address: string }) {
       <div className="border-light-700 border-1 border-solid p-2">
         <MediaPlayers />
       </div>
+      {isLocal && (
+        <>
+          <h2 className="mt-5 mb-2">Access</h2>
+          <div className="border-light-700 border-1 border-solid p-2">
+            <Access />
+          </div>
+        </>
+      )}
     </div>
   );
 }

@@ -2513,6 +2513,7 @@ version = "0.0.1"
 dependencies = [
  "actix-cors",
  "actix-web",
+ "getrandom 0.4.4",
  "lazy-regex",
  "mpris",
  "serde",

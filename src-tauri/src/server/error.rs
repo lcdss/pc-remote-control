@@ -6,6 +6,7 @@ use mpris::{DBusError, FindingError};
 #[derive(Debug)]
 pub enum ApiError {
   BadRequest(String),
+  Unauthorized,
   NotFound(String),
   Internal(String),
 }
@@ -13,6 +14,7 @@ pub enum ApiError {
 impl Display for ApiError {
   fn fmt(&self, f: &mut Formatter<'_>) -> Result {
     match self {
+      Self::Unauthorized => f.write_str("This device isn't paired"),
       Self::BadRequest(message) | Self::NotFound(message) | Self::Internal(message) => {
         f.write_str(message)
       }
@@ -24,6 +26,7 @@ impl ResponseError for ApiError {
   fn status_code(&self) -> StatusCode {
     match self {
       Self::BadRequest(_) => StatusCode::BAD_REQUEST,
+      Self::Unauthorized => StatusCode::UNAUTHORIZED,
       Self::NotFound(_) => StatusCode::NOT_FOUND,
       Self::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
     }

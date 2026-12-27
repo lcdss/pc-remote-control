@@ -20,6 +20,7 @@ tauri = { version = "^2.3.0", features = [] }
 [target.'cfg(target_os = "linux")'.dependencies]
 actix-cors = "^0.7.0"
 actix-web = "^4.9.0"
+getrandom = "^0.4.4"
 lazy-regex = "^3.4.1"
 mpris = "^2.0.1"
 tauri-plugin-shell = "^2.2.0"

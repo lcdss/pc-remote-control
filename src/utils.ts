@@ -1,5 +1,5 @@
 const isTauri = "__TAURI_INTERNALS__" in window;
-const isMobile = navigator.maxTouchPoints > 0;
+const isMobile = /Android/.test(navigator.userAgent);
 
 export const isTauriMobile = isTauri && isMobile;
 export const isTauriDesktop = isTauri && !isMobile;

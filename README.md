@@ -5,7 +5,7 @@ A desktop (linux) and mobile (android) app that allow you to turn on/off, restar
 - [x] Support for android
 - [x] Change system volume
 - [x] Allow user to define hostname and port
-- [ ] Add a simple auth solution to avoid unauthorized access
+- [x] Add a simple auth solution to avoid unauthorized access
 - [ ] Turn on the computer
 - [ ] Use WS/mpris events to increase
 - [ ] Autostart the app on boot

@@ -33,6 +33,8 @@ pub async fn init(tauri: AppHandle, auth: Arc<Auth>) -> Result<()> {
   })
   .bind(("0.0.0.0", PORT))
   .expect("failed to bind address")
+  // Handling SIGTERM here would stop the server and leave the app running without it
+  .disable_signals()
   .run();
 
   println!("Server started at http://0.0.0.0:{PORT}");

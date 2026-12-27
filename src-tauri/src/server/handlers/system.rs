@@ -307,3 +307,76 @@ async fn switch_display_source(
     Err(err) => HttpResponse::InternalServerError().body(err.to_string()),
   }
 }
+
+#[derive(Deserialize)]
+struct Brightness {
+  value: u8,
+}
+
+#[post("/display/brightness")]
+async fn change_display_brightness(
+  (payload, data): (Json<Brightness>, Data<AppState>),
+) -> HttpResponse {
+  let shell = data.tauri.shell();
+  // Find the bus number of the display we want to change the source input
+  let monitors = shell
+    .command("ddcutil")
+    .args(["detect", "--brief"])
+    .output()
+    .await
+    .and_then(|output| {
+      let text = String::from_utf8_lossy(&output.stdout);
+      let mut items = Vec::new();
+      let mut current_bus = 0;
+      let mut current_name = String::new();
+
+      for line in text.lines() {
+        let line = line.trim();
+
+        if line.starts_with("Display") && (!current_name.is_empty() || current_bus != 0) {
+          return Err(tauri_plugin_shell::Error::Io(std::io::Error::other(
+            "Could not parse ddcutil detect output",
+          )));
+        }
+
+        if line.starts_with("I2C bus:") {
+          if let Some(pos) = line.find("/dev/i2c-") {
+            let num_str = &line[pos + "/dev/i2c-".len()..];
+            if let Ok(num) = num_str.parse::<u32>() {
+              current_bus = num;
+            }
+          }
+        }
+
+        if line.starts_with("Monitor:") {
+          current_name = line.strip_prefix("Monitor:").unwrap().trim().to_string();
+          items.push(Monitor { name: current_name.clone(), bus: current_bus });
+          current_name = "".into();
+          current_bus = 0;
+        }
+      }
+
+      Ok(items)
+    })
+    .unwrap();
+
+  let mut last_error = None;
+
+  for monitor in &monitors {
+    let result = shell
+      .command("ddcutil")
+      .args(["-b", &monitor.bus.to_string(), "setvcp", "10", &payload.value.to_string()])
+      .output()
+      .await;
+
+    if let Err(err) = result {
+      last_error = Some(err);
+      break;
+    }
+  }
+
+  match last_error {
+    None => HttpResponse::Ok().finish(),
+    Some(err) => HttpResponse::InternalServerError().body(err.to_string()),
+  }
+}

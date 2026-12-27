@@ -46,6 +46,10 @@ export function changeGlobalVolume({ value }: { value: number }) {
   return client.post("system/volume", { json: { value } }).text();
 }
 
+export function changeDisplayBrightness({ value }: { value: number }) {
+  return client.post("system/display/brightness", { json: { value } }).text();
+}
+
 export async function listSchedules() {
   const data = await client.get("system/schedules").json<SystemSchedule[]>();
 

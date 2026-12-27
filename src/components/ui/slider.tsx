@@ -1,17 +1,16 @@
 import clsx from "clsx";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 
 export interface SliderProps {
   min?: number;
   max?: number;
   step?: number;
-  initialValue?: number;
-  value?: number;
+  value: number;
   className?: string;
   renderValue?: (value: number) => ReactNode;
   leftAddon?: ((value: number) => ReactNode) | ReactNode;
   rightAddon?: ((value: number) => ReactNode) | ReactNode;
-  onChange?: (newValue: number) => void;
+  onChange?: (newValue: number) => Promise<unknown>;
 }
 
 export function Slider({
@@ -20,53 +19,57 @@ export function Slider({
   step = 1,
   value,
   className,
-  initialValue = 50,
   renderValue,
   leftAddon,
   rightAddon,
   onChange,
 }: SliderProps) {
-  const [newValue, setNewValue] = useState(() => value ?? initialValue);
-  const [changingValue, setChangingValue] = useState(false);
+  // The chosen value stays on screen until the server reports a new one
+  const [chosen, setChosen] = useState<number | null>(null);
+  const dragging = useRef(false);
+  const shown = chosen ?? value;
 
   useEffect(() => {
-    if (value && !changingValue) {
-      setNewValue(value);
+    if (!dragging.current) {
+      setChosen(null);
     }
-  }, [value, changingValue]);
+  }, [value]);
+
+  const startDragging = () => {
+    dragging.current = true;
+  };
+
+  const stopDragging = async () => {
+    dragging.current = false;
+
+    try {
+      await onChange?.(shown);
+    } catch (err) {
+      console.error(err);
+      setChosen(null);
+    }
+  };
 
   return (
     <div className={clsx("text-center", className)}>
       <div className="flex items-center space-x-2">
-        {typeof leftAddon === "function" ? leftAddon(newValue) : leftAddon}
+        {typeof leftAddon === "function" ? leftAddon(shown) : leftAddon}
         <input
           className="w-full cursor-pointer accent-rose-600"
           type="range"
           min={min}
           max={max}
           step={step}
-          value={newValue}
-          onChange={(e) => {
-            setNewValue(e.target.valueAsNumber);
-          }}
-          onMouseDown={() => {
-            setChangingValue(true);
-          }}
-          onTouchStart={() => {
-            setChangingValue(true);
-          }}
-          onMouseUp={() => {
-            onChange?.(newValue);
-            setChangingValue(false);
-          }}
-          onTouchEnd={() => {
-            onChange?.(newValue);
-            setChangingValue(false);
-          }}
+          value={shown}
+          onChange={(e) => setChosen(e.target.valueAsNumber)}
+          onMouseDown={startDragging}
+          onTouchStart={startDragging}
+          onMouseUp={stopDragging}
+          onTouchEnd={stopDragging}
         />
-        {typeof rightAddon === "function" ? rightAddon(newValue) : rightAddon}
+        {typeof rightAddon === "function" ? rightAddon(shown) : rightAddon}
       </div>
-      {renderValue?.(newValue)}
+      {renderValue?.(shown)}
     </div>
   );
 }

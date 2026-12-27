@@ -4,13 +4,13 @@ export interface PlaybackRateControlProps {
   value: number;
   max: number;
   min: number;
-  onChange?: (value: number) => void;
+  onChange?: (value: number) => Promise<unknown>;
 }
 
 export function PlaybackRateControl({ value, min, max, onChange }: PlaybackRateControlProps) {
   return (
     <Slider
-      initialValue={value}
+      value={value}
       step={0.1}
       max={max}
       min={min}

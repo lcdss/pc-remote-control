@@ -5,7 +5,7 @@ export interface PositionControlProps {
   className?: string;
   value: number;
   max: number;
-  onChange?: (value: number) => void;
+  onChange?: (value: number) => Promise<unknown>;
 }
 
 export function PositionControl({ className, value, max, onChange }: PositionControlProps) {

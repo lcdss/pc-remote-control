@@ -1,30 +1,37 @@
-import { useState } from "react"
-import { changeDisplayBrightness } from "../api";
+import useSWRImmutable from "swr/immutable";
+import { changeDisplayBrightness, getDisplayBrightness } from "../api";
 import { Slider } from "./ui";
 
 export function DisplayBrightness() {
-  const [value, setValue] = useState(50);
+  const { data, mutate } = useSWRImmutable("/system/display/brightness", getDisplayBrightness);
 
-  const onBrightnessChange = async (value: number) => {
-    try {
-      await changeDisplayBrightness({ value });
-      setValue(value)
-    } catch {
-      console.error('Could not change the display brigtness')
-    }
-  };
-
-  const renderIcon = () => {
-    if (value < 25) {
-      return <span className="i-material-symbols:brightness-4 text-3xl" />
-    }
-
-    if (value > 75) {
-      return <span className="i-material-symbols:brightness-5 text-3xl" />
-    }
-
-    return <span className="i-material-symbols:brightness-6 text-3xl" />
+  if (!data) {
+    return null;
   }
 
-  return <Slider className="my-4" value={value} leftAddon={renderIcon()} onChange={onBrightnessChange} />;
+  const onBrightnessChange = async (value: number) => {
+    await changeDisplayBrightness({ value });
+    await mutate({ value }, { revalidate: false });
+  };
+
+  return (
+    <Slider
+      className="my-4"
+      value={data.value}
+      leftAddon={(value) => <span className={`${brightnessIcon(value)} text-3xl`} />}
+      onChange={onBrightnessChange}
+    />
+  );
+}
+
+function brightnessIcon(value: number) {
+  if (value < 25) {
+    return "i-material-symbols:brightness-4";
+  }
+
+  if (value > 75) {
+    return "i-material-symbols:brightness-5";
+  }
+
+  return "i-material-symbols:brightness-6";
 }

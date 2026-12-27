@@ -71,6 +71,7 @@ fn routes(config: &mut ServiceConfig) {
         .service(handlers::system::get_volume)
         .service(handlers::system::change_volume)
         .service(handlers::system::switch_display_source)
+        .service(handlers::system::get_display_brightness)
         .service(handlers::system::change_display_brightness),
     )
     .service(

@@ -14,7 +14,12 @@ use tauri::AppHandle;
 use tauri_plugin_shell::ShellExt;
 use tokio::task::AbortHandle;
 
-use crate::server::{command::run, display::detect_monitors, error::ApiError, AppState};
+use crate::server::{
+  command::run,
+  display::{detect_monitors, read_brightness},
+  error::ApiError,
+  AppState,
+};
 
 type ApiResult = Result<HttpResponse, ApiError>;
 
@@ -173,9 +178,16 @@ async fn switch_display_source(
   Ok(HttpResponse::Ok().finish())
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 struct Brightness {
   value: u8,
+}
+
+#[get("/display/brightness")]
+async fn get_display_brightness(data: Data<AppState>) -> ApiResult {
+  let value = read_brightness(&data.tauri).await?;
+
+  Ok(HttpResponse::Ok().json(Brightness { value }))
 }
 
 #[post("/display/brightness")]

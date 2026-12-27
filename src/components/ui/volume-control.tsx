@@ -2,7 +2,7 @@ import { Slider } from "./slider";
 
 export interface VolumeControlProps {
   value: number;
-  onChange?: (value: number) => void;
+  onChange?: (value: number) => Promise<unknown>;
 }
 
 export function VolumeControl({ value, onChange }: VolumeControlProps) {
@@ -18,5 +18,5 @@ export function VolumeControl({ value, onChange }: VolumeControlProps) {
     return <span className="i-material-symbols:volume-down text-3xl" />;
   }
 
-  return <Slider initialValue={value} leftAddon={rederIcon()} onChange={onChange} />;
+  return <Slider value={value} leftAddon={rederIcon()} onChange={onChange} />;
 }

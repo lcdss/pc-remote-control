@@ -11,7 +11,7 @@ export function PlayerControl({ info }: PlayerControlProps) {
   const artists = info.artists?.filter((artist) => artist.trim().length > 0) ?? [];
 
   return (
-    <div className="rounded-sm border border-rose-700 border-solid p-2">
+    <div className="rounded-sm border border-solid border-rose-700 p-2">
       <div className="flex">
         {info.artUrl && isUrl(info.artUrl) && (
           <img className="h-100 max-h-64 max-w-1/3 object-cover" src={info.artUrl} alt="" />
@@ -98,9 +98,9 @@ export function PlayerControl({ info }: PlayerControlProps) {
                 className="my-3"
                 value={info.position}
                 max={info.length}
-                onChange={(value) => {
-                  executeMediaPlayerAction({ command: { type: "position", data: { position: value } }, id: info.id });
-                }}
+                onChange={(value) =>
+                  executeMediaPlayerAction({ command: { type: "position", data: { position: value } }, id: info.id })
+                }
               />
             )}
             {info.canControl && info.canSetPlaybackRate && info.playbackRate !== undefined && (
@@ -108,11 +108,9 @@ export function PlayerControl({ info }: PlayerControlProps) {
                 value={info.playbackRate}
                 min={0.5}
                 max={3.0}
-                onChange={(value) => {
+                onChange={(value) =>
                   executeMediaPlayerAction({ command: { type: "playback-rate", data: { rate: value } }, id: info.id })
-                    .then(() => {})
-                    .catch((err) => console.error(err));
-                }}
+                }
               />
             )}
           </div>

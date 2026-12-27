@@ -28,6 +28,19 @@ pub async fn detect_monitors(tauri: &AppHandle) -> Result<Vec<Monitor>, ApiError
     .ok_or_else(|| ApiError::Internal("Could not parse ddcutil detect output".into()))
 }
 
+/// Reads the first monitor, since every monitor is set to the same brightness.
+pub async fn read_brightness(tauri: &AppHandle) -> Result<u8, ApiError> {
+  let output = run(tauri, "ddcutil", &["getvcp", "10", "--brief"]).await?;
+
+  parse_brightness(&output)
+    .ok_or_else(|| ApiError::Internal(format!("Unexpected ddcutil getvcp output: {output}")))
+}
+
+/// Brief output is "VCP 10 C <current> <max>".
+fn parse_brightness(output: &str) -> Option<u8> {
+  output.trim().strip_prefix("VCP 10 C ")?.split(' ').next()?.parse().ok()
+}
+
 fn parse_monitors(output: &str) -> Option<Vec<Monitor>> {
   output
     .split("\n\n")
@@ -65,6 +78,11 @@ mod tests {
         Monitor { name: "GSM:LG ULTRAGEAR:DEF".into(), bus: 7 },
       ])
     );
+  }
+
+  #[test]
+  fn reads_the_current_brightness() {
+    assert_eq!(parse_brightness("VCP 10 C 26 100\n"), Some(26));
   }
 
   #[test]

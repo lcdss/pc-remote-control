@@ -1,8 +1,5 @@
 {
   "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
-  "organizeImports": {
-    "enabled": true
-  },
   "formatter": {
     "enabled": true,
     "indentStyle": "space",
@@ -19,28 +16,24 @@
   },
   "linter": {
     "enabled": true,
-    "include": [
-      "src/**/*.tsx",
-      "src/**/*.ts"
-    ],
+    "includes": ["src/**/*.tsx", "src/**/*.ts"],
     "rules": {
-      "recommended": true,
       "correctness": {
         "noUndeclaredVariables": "warn",
         "noUnusedImports": "warn",
         "noUnusedVariables": "warn",
-        "useArrayLiterals": "error",
         "noUndeclaredDependencies": "warn",
         "noUnusedFunctionParameters": "warn"
       },
       "nursery": {
-        "useSortedClasses": {
+        "useTailwindSortedClasses": {
           "fix": "safe",
           "level": "warn",
           "options": {}
         }
       },
       "style": {
+        "useArrayLiterals": "error",
         "noDefaultExport": "error",
         "useCollapsedElseIf": "warn",
         "useConsistentArrayType": {
@@ -53,14 +46,11 @@
           "level": "error",
           "options": {
             "requireAscii": true,
-            "filenameCases": [
-              "kebab-case"
-            ]
+            "filenameCases": ["kebab-case"]
           }
         },
         "useForOf": "warn",
         "useFragmentSyntax": "warn",
-        "useShorthandArrayType": "error",
         "useShorthandAssign": "warn",
         "noYodaExpression": "warn",
         "useConsistentBuiltinInstantiation": "warn",

@@ -104,7 +104,14 @@ struct Known {
   id: String,
   name: String,
   bus: u32,
-  inputs: Vec<Input>,
+  /// Unset until the monitor answers.
+  inputs: Option<Vec<Input>>,
+}
+
+impl Known {
+  fn inputs(&self) -> &[Input] {
+    self.inputs.as_deref().unwrap_or_default()
+  }
 }
 
 #[derive(Debug, PartialEq)]
@@ -147,7 +154,7 @@ impl Monitors {
     change.validate()?;
 
     let known = self.find(id).await?;
-    let is_listed = |code| known.inputs.iter().any(|input| input.code == code);
+    let is_listed = |code| known.inputs().iter().any(|input| input.code == code);
 
     if change.input.is_some_and(|code| !is_listed(code)) {
       return Err(ApiError::BadRequest(format!("{} doesn't have this input", known.name)));
@@ -166,12 +173,13 @@ impl Monitors {
 
   /// The monitor's own name for an input.
   pub async fn default_input_name(&self, id: &str, code: u8) -> Result<String, ApiError> {
-    let inputs = self.find(id).await?.inputs;
+    let known = self.find(id).await?;
 
-    inputs
-      .into_iter()
+    known
+      .inputs()
+      .iter()
       .find(|input| input.code == code)
-      .map(|input| input.name)
+      .map(|input| input.name.clone())
       .ok_or_else(|| ApiError::NotFound("Input not found".into()))
   }
 
@@ -195,9 +203,13 @@ impl Monitors {
 
     for Detected { id, name, bus } in detected {
       let remembered = known.iter().find(|monitor| monitor.id == id);
-      let inputs = match remembered {
-        Some(monitor) => monitor.inputs.clone(),
-        None => self.read_inputs(bus).await?,
+      let inputs = match remembered.and_then(|monitor| monitor.inputs.clone()) {
+        Some(inputs) => Some(inputs),
+        None => self
+          .read_inputs(bus)
+          .await
+          .inspect_err(|err| eprintln!("Could not read the inputs of {name}: {err}"))
+          .ok(),
       };
 
       current.push(Known { id, name, bus, inputs });
@@ -229,7 +241,7 @@ impl Monitors {
     let output = ddcutil(&self.tauri, &args).await?;
     let reading = parse_reading(&output)
       .ok_or_else(|| ApiError::Internal(format!("Unexpected ddcutil getvcp output: {output}")))?;
-    let is_listed = known.inputs.iter().any(|input| input.code == reading.input);
+    let is_listed = known.inputs().iter().any(|input| input.code == reading.input);
 
     Ok(Monitor {
       id: known.id.clone(),
@@ -237,7 +249,7 @@ impl Monitors {
       brightness: reading.brightness,
       power: reading.power,
       input: is_listed.then_some(reading.input),
-      inputs: known.inputs.clone(),
+      inputs: known.inputs().to_vec(),
     })
   }
 

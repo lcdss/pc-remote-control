@@ -1,0 +1,3 @@
+# Vite+ ships its own Vite. Plugins have to use that same copy.
+overrides:
+  vite: npm:@voidzero-dev/vite-plus-core@8.4.5000

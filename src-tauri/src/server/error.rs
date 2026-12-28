@@ -1,7 +1,7 @@
 use std::fmt::{Display, Formatter, Result};
 
 use actix_web::{http::StatusCode, HttpResponse, ResponseError};
-use mpris::{DBusError, FindingError};
+use mpris::DBusError;
 
 #[derive(Debug)]
 pub enum ApiError {
@@ -56,14 +56,5 @@ impl From<std::io::Error> for ApiError {
 impl From<DBusError> for ApiError {
   fn from(error: DBusError) -> Self {
     Self::Internal(error.to_string())
-  }
-}
-
-impl From<FindingError> for ApiError {
-  fn from(error: FindingError) -> Self {
-    match error {
-      FindingError::NoPlayerFound => Self::NotFound(error.to_string()),
-      FindingError::DBusError(error) => error.into(),
-    }
   }
 }

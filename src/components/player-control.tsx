@@ -55,7 +55,7 @@ export function PlayerControl({ info }: PlayerControlProps) {
                         ? "i-material-symbols:fullscreen-exit-rounded"
                         : "i-material-symbols:fullscreen-rounded"
                     }
-                    onClick={() => executeMediaPlayerAction({ command: { type: "fullscreen" }, id: info.id })}
+                    onClick={() => executeMediaPlayerAction({ command: { type: "fullscreen" }, id: info.name })}
                   />
                 )}
                 {info.canRaise && (
@@ -63,7 +63,7 @@ export function PlayerControl({ info }: PlayerControlProps) {
                     title="Raise"
                     size="h-5 w-5"
                     icon="i-material-symbols:center-focus-weak-rounded"
-                    onClick={() => executeMediaPlayerAction({ command: { type: "raise" }, id: info.id })}
+                    onClick={() => executeMediaPlayerAction({ command: { type: "raise" }, id: info.name })}
                   />
                 )}
                 {info.canQuit && (
@@ -71,7 +71,7 @@ export function PlayerControl({ info }: PlayerControlProps) {
                     title="Quit"
                     size="h-6 w-6"
                     icon="i-material-symbols:close-rounded"
-                    onClick={() => executeMediaPlayerAction({ command: { type: "quit" }, id: info.id })}
+                    onClick={() => executeMediaPlayerAction({ command: { type: "quit" }, id: info.name })}
                   />
                 )}
               </div>
@@ -84,20 +84,20 @@ export function PlayerControl({ info }: PlayerControlProps) {
                 size="h-10 w-10"
                 disabled={!info.canGoPrevious}
                 icon="i-material-symbols:skip-previous-rounded"
-                onClick={() => executeMediaPlayerAction({ command: { type: "previous" }, id: info.id })}
+                onClick={() => executeMediaPlayerAction({ command: { type: "previous" }, id: info.name })}
               />
               {info.status === "paused" && info.canPlay && (
                 <IconButton
                   size="h-16 w-16"
                   icon="i-material-symbols:play-circle-rounded"
-                  onClick={() => executeMediaPlayerAction({ command: { type: "play" }, id: info.id })}
+                  onClick={() => executeMediaPlayerAction({ command: { type: "play" }, id: info.name })}
                 />
               )}
               {info.status === "playing" && info.canPause && (
                 <IconButton
                   size="h-16 w-16"
                   icon="i-material-symbols:pause-circle-rounded"
-                  onClick={() => executeMediaPlayerAction({ command: { type: "pause" }, id: info.id })}
+                  onClick={() => executeMediaPlayerAction({ command: { type: "pause" }, id: info.name })}
                 />
               )}
               <IconButton
@@ -105,14 +105,14 @@ export function PlayerControl({ info }: PlayerControlProps) {
                 size="h-10 w-10"
                 disabled={!info.canGoNext}
                 icon="i-material-symbols:skip-next-rounded"
-                onClick={() => executeMediaPlayerAction({ command: { type: "next" }, id: info.id })}
+                onClick={() => executeMediaPlayerAction({ command: { type: "next" }, id: info.name })}
               />
             </div>
             {info.canControl && info.hasVolume && info.volume !== undefined && (
               <VolumeControl
                 value={info.volume}
                 onChange={(value) =>
-                  executeMediaPlayerAction({ command: { type: "volume", data: { volume: value } }, id: info.id })
+                  executeMediaPlayerAction({ command: { type: "volume", data: { volume: value } }, id: info.name })
                 }
               />
             )}
@@ -122,7 +122,7 @@ export function PlayerControl({ info }: PlayerControlProps) {
                 value={position}
                 max={info.length}
                 onChange={(value) =>
-                  executeMediaPlayerAction({ command: { type: "position", data: { position: value } }, id: info.id })
+                  executeMediaPlayerAction({ command: { type: "position", data: { position: value } }, id: info.name })
                 }
               />
             )}
@@ -132,7 +132,7 @@ export function PlayerControl({ info }: PlayerControlProps) {
                 min={0.5}
                 max={3.0}
                 onChange={(value) =>
-                  executeMediaPlayerAction({ command: { type: "playback-rate", data: { rate: value } }, id: info.id })
+                  executeMediaPlayerAction({ command: { type: "playback-rate", data: { rate: value } }, id: info.name })
                 }
               />
             )}

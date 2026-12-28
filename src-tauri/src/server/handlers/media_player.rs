@@ -1,12 +1,15 @@
 use std::time::Duration;
 
 use actix_web::{post, web, HttpResponse};
-use mpris::{PlaybackStatus, PlayerFinder};
+use mpris::{Metadata, PlaybackStatus, PlayerFinder};
 use serde::{Deserialize, Serialize};
 
 use crate::server::error::ApiError;
 
-#[derive(Default, PartialEq, Serialize)]
+/// Repeats the last active player. Opening it fails while no player is running.
+const PLAYERCTLD: &str = "org.mpris.MediaPlayer2.playerctld";
+
+#[derive(Clone, Default, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Player {
   id: String,
@@ -45,15 +48,36 @@ pub struct Player {
   has_volume: bool,
 }
 
-pub fn read_players() -> Result<Vec<Player>, ApiError> {
-  let players = PlayerFinder::new()?.find_all()?;
+/// A running player by its unique name, without its state when it didn't answer.
+pub type Reading = (String, Option<Player>);
 
-  let data = players.iter().filter_map(|player| {
-    let Ok(metadata) = player.get_metadata() else {
-      return None;
-    };
+pub fn read_players() -> Result<Vec<Reading>, ApiError> {
+  let read = |player: mpris::Player| {
+    let state = player.get_metadata().ok().map(|metadata| Player::read(&player, &metadata));
 
-    Some(Player {
+    (player.unique_name().to_owned(), state)
+  };
+
+  Ok(running_players()?.map(read).collect())
+}
+
+/// One player that fails to open doesn't hide the others.
+fn running_players() -> Result<impl Iterator<Item = mpris::Player>, ApiError> {
+  let players = PlayerFinder::new()?.iter_players()?;
+
+  Ok(players.filter_map(Result::ok).filter(|player| player.bus_name() != PLAYERCTLD))
+}
+
+/// Several players can share a display name, but not a unique name.
+fn find_player(unique_name: &str) -> Result<mpris::Player, ApiError> {
+  running_players()?
+    .find(|player| player.unique_name() == unique_name)
+    .ok_or_else(|| ApiError::NotFound("Player not found".into()))
+}
+
+impl Player {
+  fn read(player: &mpris::Player, metadata: &Metadata) -> Self {
+    Self {
       id: player.identity().to_string(),
       name: player.unique_name().to_string(),
       bus_name: player.bus_name().to_string(),
@@ -65,7 +89,7 @@ pub fn read_players() -> Result<Vec<Player>, ApiError> {
         .map(|artists| artists.iter().map(|artist| artist.to_string()).collect()),
       length: metadata.length().map(|length| length.as_secs()),
       position: player.checked_get_position().unwrap_or(None).map(|position| position.as_secs()),
-      volume: player.checked_get_volume().unwrap_or(None).map(|value| value * 100.0),
+      volume: player.checked_get_volume().unwrap_or(None).map(|value| (value * 100.0).round()),
       status: player.get_playback_status().map_or(None, |status| {
         Some(match status {
           PlaybackStatus::Playing => "playing".to_string(),
@@ -87,10 +111,8 @@ pub fn read_players() -> Result<Vec<Player>, ApiError> {
       can_quit: player.can_quit().unwrap_or(false),
       has_position: player.has_position().unwrap_or(false),
       has_volume: player.has_volume().unwrap_or(false),
-    })
-  });
-
-  Ok(data.collect())
+    }
+  }
 }
 
 #[derive(Debug, Deserialize)]
@@ -104,13 +126,13 @@ struct ExecuteActionPayload {
 }
 
 #[post(
-  "/{id}/{action:play|pause|next|previous|quit|volume|fullscreen|position|raise|playback-rate}"
+  "/{name}/{action:play|pause|next|previous|quit|volume|fullscreen|position|raise|playback-rate}"
 )]
 async fn execute_action(
   (path, payload): (web::Path<(String, String)>, web::Json<ExecuteActionPayload>),
 ) -> Result<HttpResponse, ApiError> {
-  let (id, action) = path.into_inner();
-  let player = PlayerFinder::new()?.find_by_name(&id)?;
+  let (name, action) = path.into_inner();
+  let player = find_player(&name)?;
   let unsupported = || ApiError::BadRequest(format!("The player doesn't support {action}"));
 
   let result = match action.as_str() {

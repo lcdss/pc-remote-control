@@ -128,13 +128,14 @@ impl Live {
 
   /// Runs a system action once the player's current track ends.
   pub fn wait_for_track(&self, action: String, player: &str) -> Result<(), ApiError> {
-    let players = read_players()?;
-    let player = players
-      .iter()
-      .find(|candidate| candidate.name == player)
+    let (_, state) = read_players()?
+      .into_iter()
+      .find(|(name, _)| name == player)
       .ok_or_else(|| ApiError::NotFound("Player not found".into()))?;
 
-    self.after_track().replace(AfterTrack::new(action, player, Instant::now())?);
+    let state = state.ok_or_else(|| ApiError::Internal("The player didn't answer".into()))?;
+
+    self.after_track().replace(AfterTrack::new(action, &state, Instant::now())?);
 
     Ok(())
   }
@@ -285,11 +286,18 @@ impl Live {
   }
 
   fn refresh_players(self: &Arc<Self>) {
-    let players = read_players();
+    let players = read_players().map(|readings| {
+      let fresh: Vec<Player> = readings.iter().filter_map(|(_, player)| player.clone()).collect();
+      self.check_after_track(&fresh);
 
-    if let Ok(players) = &players {
-      self.check_after_track(players);
-    }
+      let last_known = self.players.borrow();
+      let last_state = |name: &str| last_known.iter().find(|player| player.name == name).cloned();
+
+      readings
+        .into_iter()
+        .filter_map(|(name, player)| player.or_else(|| last_state(&name)))
+        .collect()
+    });
 
     publish(&self.players, players);
   }

@@ -21,7 +21,7 @@ use crate::{
   requests,
   server::Server,
   settings::Preset,
-  state::{Answer, Event, Monitor, Notice, Player, Schedule, Sound},
+  state::{Answer, Event, Monitor, Notice, Player, PowerAction, Schedule, Sound},
 };
 
 const KEEP_ALIVE: Duration = Duration::from_secs(5);
@@ -34,6 +34,7 @@ pub enum Ending {
   Replaced = 4002,
   /// The service was closed on purpose, so the window closes too.
   Quitting = 4003,
+  GoingDown = 4004,
   /// Without telling the device, like a lost network.
   #[cfg(any(test, feature = "pretend"))]
   Dropped = 0,
@@ -79,6 +80,7 @@ struct Updates {
   monitors: watch::Receiver<Vec<Monitor>>,
   presets: watch::Receiver<Vec<Preset>>,
   devices: watch::Receiver<Vec<Device>>,
+  going_down: watch::Receiver<Option<PowerAction>>,
 }
 
 impl Updates {
@@ -91,6 +93,7 @@ impl Updates {
       monitors: server.state.monitors.subscribe(),
       presets: server.presets.subscribe(),
       devices: server.devices.subscribe(),
+      going_down: server.state.going_down.subscribe(),
     };
 
     updates.players.mark_changed();
@@ -99,6 +102,7 @@ impl Updates {
     updates.monitors.mark_changed();
     updates.presets.mark_changed();
     updates.devices.mark_changed();
+    updates.going_down.mark_changed();
     updates
   }
 
@@ -112,6 +116,7 @@ impl Updates {
       Ok(()) = self.monitors.changed() => self.monitors.mark_changed(),
       Ok(()) = self.presets.changed() => self.presets.mark_changed(),
       Ok(()) = self.devices.changed() => self.devices.mark_changed(),
+      Ok(()) = self.going_down.changed() => self.going_down.mark_changed(),
     }
   }
 
@@ -139,6 +144,10 @@ impl Updates {
     }
 
     messages
+  }
+
+  fn take_going_down(&mut self) -> Option<PowerAction> {
+    *self.going_down.borrow_and_update()
   }
 }
 
@@ -190,6 +199,12 @@ impl Connection {
         if self.socket.send(message).await.is_err() {
           return;
         }
+      }
+
+      if let Some(action) = self.updates.take_going_down() {
+        // Fails when the device is already gone
+        let _ = self.socket.send(message(&Event::GoingDown(action))).await;
+        return self.end(Ending::GoingDown).await;
       }
     }
   }

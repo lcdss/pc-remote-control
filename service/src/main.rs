@@ -26,7 +26,9 @@ async fn main() -> io::Result<()> {
 async fn run(variant: &'static Variant) -> io::Result<()> {
   let config_dir = variant.config_dir().ok_or_else(|| io::Error::other("No home folder"))?;
   let state = Arc::new(State::default());
-  let pc = ThisPc::start(state.clone(), Builder::session).await.map_err(io::Error::other)?;
+  let pc = ThisPc::start(state.clone(), Builder::session, Builder::system())
+    .await
+    .map_err(io::Error::other)?;
   let server = Server::new(&config_dir, state, pc)?;
 
   // Waits for the desktop, so devices don't wait for it

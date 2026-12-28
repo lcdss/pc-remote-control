@@ -1,3 +1,4 @@
+mod after_track;
 mod auth;
 mod command;
 mod cover_art;
@@ -8,8 +9,10 @@ mod monitors;
 mod network;
 pub mod pc;
 mod players;
+mod power;
 #[cfg(any(test, feature = "pretend"))]
 pub mod pretend;
+mod properties;
 mod requests;
 mod server;
 mod settings;
@@ -25,5 +28,9 @@ pub use this_pc::ThisPc;
 
 #[cfg(test)]
 mod player_tests;
+#[cfg(test)]
+mod power_tests;
+#[cfg(test)]
+mod test_bus;
 #[cfg(test)]
 mod tests;

@@ -1,7 +1,5 @@
 use std::{
   collections::HashMap,
-  io::{BufRead, BufReader},
-  process::{Child, Command, Stdio},
   sync::{
     Arc, Mutex,
     atomic::{AtomicBool, Ordering},
@@ -10,46 +8,16 @@ use std::{
 };
 
 use tokio::{sync::watch, time::timeout};
-use zbus::{Connection, ObjectPath, OwnedVariant, Variant, connection::Builder, interface};
+use zbus::{Connection, ObjectPath, OwnedVariant, Variant, interface};
 
 use crate::{
   ThisPc,
   pc::{Action, Pc, PlayerCommand},
   state::{Player, State},
+  test_bus::Bus,
 };
 
 const PATIENCE: Duration = Duration::from_secs(3);
-
-/// A bus of the test's own, so it never meets the real players.
-struct Bus {
-  daemon: Child,
-  address: String,
-}
-
-impl Bus {
-  fn start() -> Self {
-    let mut daemon = Command::new("dbus-daemon")
-      .args(["--session", "--nofork", "--print-address"])
-      .stdout(Stdio::piped())
-      .spawn()
-      .unwrap();
-    let mut address = String::new();
-    BufReader::new(daemon.stdout.take().unwrap()).read_line(&mut address).unwrap();
-
-    Self { daemon, address: address.trim().into() }
-  }
-
-  fn session(&self) -> Builder<'static> {
-    Builder::address(self.address.as_str())
-  }
-}
-
-impl Drop for Bus {
-  fn drop(&mut self) {
-    let _ = self.daemon.kill();
-    let _ = self.daemon.wait();
-  }
-}
 
 #[derive(Clone, Default)]
 struct Controls {
@@ -152,7 +120,7 @@ async fn open_player(bus: &Bus, name: &str, title: &'static str) -> (Connection,
 async fn follow(bus: &Bus) -> (Arc<ThisPc>, watch::Receiver<Vec<Player>>) {
   let state = Arc::new(State::default());
   let players = state.players.subscribe();
-  let pc = ThisPc::start(state, || bus.session()).await.unwrap();
+  let pc = ThisPc::start(state, || bus.session(), bus.session()).await.unwrap();
   pc.refresh();
 
   (pc, players)

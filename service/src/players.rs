@@ -1,16 +1,17 @@
-use std::{collections::HashMap, io::ErrorKind, time::Duration};
+use std::{io::ErrorKind, time::Duration};
 
 use futures_util::{Stream, StreamExt, future::join_all, stream::select_all};
 use tokio::time::timeout;
 use zbus::{
-  Connection, MatchRule, MessageStream, ObjectPath, OwnedObjectPath, OwnedVariant, Variant,
-  connection::Builder, message::Type, names::OwnedUniqueName, zvariant::DynamicType,
+  Connection, MatchRule, MessageStream, ObjectPath, OwnedObjectPath, Variant, connection::Builder,
+  message::Type, names::OwnedUniqueName, zvariant::DynamicType,
 };
 
 use crate::{
   cover_art,
   error::Error,
   pc::{Image, PlayerCommand},
+  properties::Properties,
   state::{Player, PlayerStatus},
 };
 
@@ -115,6 +116,16 @@ impl Players {
     }
   }
 
+  /// The state of a player right now.
+  pub async fn read_one(&self, name: &str) -> Result<Player, Error> {
+    self.check(name).await?;
+
+    timeout(READ_TIMEOUT, self.read(name))
+      .await
+      .map_err(|_| Error::Internal("The player didn't answer".into()))?
+      .map_err(Error::from)
+  }
+
   pub async fn run(&self, name: &str, command: PlayerCommand) -> Result<(), Error> {
     self.check(name).await?;
     let properties = self.properties(name, PLAYER).await?;
@@ -156,8 +167,8 @@ impl Players {
   }
 
   async fn seek(&self, name: &str, properties: &Properties, position: u64) -> Result<(), Error> {
-    let metadata = properties.metadata();
-    let (Some(length), Some(track)) = (metadata.length(), metadata.track()) else {
+    let metadata = properties.group("Metadata");
+    let (Some(length), Some(track)) = (length(&metadata), track(&metadata)) else {
       return Err(Error::BadRequest("The current track can't be seeked".into()));
     };
 
@@ -175,7 +186,7 @@ impl Players {
   /// Only the player says which file to read, never the device.
   pub async fn cover_art(&self, name: &str) -> Result<Image, Error> {
     self.check(name).await?;
-    let metadata = self.properties(name, PLAYER).await?.metadata();
+    let metadata = self.properties(name, PLAYER).await?.group("Metadata");
     let url: String =
       metadata.get("mpris:artUrl").ok_or_else(|| Error::NotFound("No cover art".into()))?;
     let loading = tokio::task::spawn_blocking(move || cover_art::load(&url));
@@ -189,7 +200,7 @@ impl Players {
   async fn properties(&self, name: &str, interface: &str) -> zbus::Result<Properties> {
     let reply = self.call(name, PATH, PROPERTIES, "GetAll", &interface).await?;
 
-    Ok(Properties(reply.body().deserialize()?))
+    Ok(Properties::new(reply.body().deserialize()?))
   }
 
   async fn ask(&self, name: &str, interface: &str, method: &str) -> Result<(), Error> {
@@ -228,7 +239,7 @@ impl From<zbus::Error> for Error {
   fn from(error: zbus::Error) -> Self {
     match error {
       zbus::Error::InputOutput(err) if err.kind() == ErrorKind::TimedOut => {
-        Self::Internal("The player didn't answer".into())
+        Self::Internal("It didn't answer in time".into())
       }
       err => Self::internal(err),
     }
@@ -236,7 +247,7 @@ impl From<zbus::Error> for Error {
 }
 
 fn describe(name: &str, app: &Properties, player: &Properties) -> Player {
-  let metadata = player.metadata();
+  let metadata = player.group("Metadata");
   let art: Option<String> = metadata.get("mpris:artUrl");
   let status = player.get::<String>("PlaybackStatus");
   let position = player.get::<i64>("Position").map(|position| seconds(position.max(0) as u64));
@@ -249,7 +260,7 @@ fn describe(name: &str, app: &Properties, player: &Properties) -> Player {
     art_id: art.as_deref().and_then(cover_art::local_id),
     art_url: art.filter(|url| cover_art::is_web(url)),
     artists: metadata.get("xesam:artist"),
-    length: metadata.length(),
+    length: length(&metadata),
     position,
     volume: player.get::<f64>("Volume").map(|volume| (volume * 100.0).round()),
     playback_rate: player.get("Rate"),
@@ -285,36 +296,14 @@ fn seconds(microseconds: u64) -> u64 {
   microseconds / MICROSECONDS
 }
 
-/// Whatever a player reports. Many leave parts out, or use other types than they should.
-#[derive(Default)]
-struct Properties(HashMap<String, OwnedVariant>);
+fn length(metadata: &Properties) -> Option<u64> {
+  let signed = || u64::try_from(metadata.get::<i64>("mpris:length")?).ok();
 
-impl Properties {
-  fn get<T: TryFrom<OwnedVariant>>(&self, key: &str) -> Option<T> {
-    self.0.get(key)?.try_clone().ok()?.try_into().ok()
-  }
+  metadata.get("mpris:length").or_else(signed).map(seconds)
+}
 
-  fn has(&self, key: &str) -> bool {
-    self.0.contains_key(key)
-  }
+fn track(metadata: &Properties) -> Option<String> {
+  let path = metadata.get::<OwnedObjectPath>("mpris:trackid").map(|path| path.to_string());
 
-  fn flag(&self, key: &str) -> bool {
-    self.get(key).unwrap_or(false)
-  }
-
-  fn metadata(&self) -> Self {
-    self.get("Metadata").map(Self).unwrap_or_default()
-  }
-
-  fn length(&self) -> Option<u64> {
-    let signed = || u64::try_from(self.get::<i64>("mpris:length")?).ok();
-
-    self.get("mpris:length").or_else(signed).map(seconds)
-  }
-
-  fn track(&self) -> Option<String> {
-    let path = self.get::<OwnedObjectPath>("mpris:trackid").map(|path| path.to_string());
-
-    path.or_else(|| self.get("mpris:trackid"))
-  }
+  path.or_else(|| metadata.get("mpris:trackid"))
 }

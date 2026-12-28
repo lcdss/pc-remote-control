@@ -16,8 +16,9 @@ use zbus::connection::Builder;
 use crate::{
   error::Error,
   monitors::Monitors,
-  pc::{Action, Image, Pc},
+  pc::{Action, Image, Pc, PowerCommand},
   players::Players,
+  power::Power,
   sound,
   state::{Monitor, MonitorChange, Player, State, publish},
 };
@@ -40,15 +41,22 @@ pub struct ThisPc {
   /// Tells a reading that a change made it outdated.
   monitor_changes: AtomicU64,
   refresh_sound: Notify,
+  /// Missing when the system refuses to be controlled.
+  power: Option<Arc<Power>>,
 }
 
 impl ThisPc {
-  /// `session` gives the bus of the user's session.
+  /// `session` gives the bus of the user's session, and `system` the one of the whole PC.
   pub async fn start(
     state: Arc<State>,
     session: impl Fn() -> Builder<'static>,
+    system: Builder<'static>,
   ) -> zbus::Result<Arc<Self>> {
     let players = Players::connect(session).await?;
+    let power = Power::connect(state.clone(), system)
+      .await
+      .inspect_err(|err| eprintln!("Power actions are off: {err}"))
+      .ok();
     let pc = Arc::new(Self {
       state,
       players,
@@ -57,6 +65,7 @@ impl ThisPc {
       refresh_monitors: Notify::new(),
       monitor_changes: AtomicU64::default(),
       refresh_sound: Notify::new(),
+      power,
     });
     tokio::spawn(pc.clone().follow_players());
     tokio::spawn(pc.clone().listen_to_sound());
@@ -92,7 +101,9 @@ impl ThisPc {
       sleep(SIGNAL_BURST).await;
       while changes.next().now_or_never().flatten().is_some() {}
 
-      if self.state.players.receiver_count() > 0 {
+      let waits_for_track = self.power.as_ref().is_some_and(|power| power.waits_for_track());
+
+      if self.state.players.receiver_count() > 0 || waits_for_track {
         self.read_players().await;
       }
     }
@@ -107,6 +118,12 @@ impl ThisPc {
         return;
       }
     };
+
+    if let Some(power) = &self.power {
+      let fresh: Vec<Player> = readings.iter().filter_map(|(_, player)| player.clone()).collect();
+      power.check_track(&fresh).await;
+    }
+
     let last_known = self.state.players.borrow().clone();
     let last_state = |name: &str| last_known.iter().find(|player| player.name == name).cloned();
     let players: Vec<Player> = readings
@@ -171,6 +188,20 @@ impl ThisPc {
     Ok(())
   }
 
+  async fn run_power(&self, command: PowerCommand) -> Result<(), Error> {
+    let unavailable = || Error::Internal("Power actions aren't available".into());
+    let power = self.power.as_ref().ok_or_else(unavailable)?;
+
+    match command {
+      PowerCommand::Lock => power.lock().await,
+      PowerCommand::Start { action, delay } => power.start(action, delay).await,
+      PowerCommand::AfterTrack { action, player } => {
+        power.start_after(action, &self.players.read_one(&player).await?).await
+      }
+      PowerCommand::Cancel => power.cancel().await,
+    }
+  }
+
   async fn change_monitor(&self, id: &str, change: &MonitorChange) -> Result<(), Error> {
     let result = self.monitors.apply(id, change).await;
     self.monitor_changes.fetch_add(1, Ordering::Relaxed);
@@ -205,7 +236,7 @@ impl Pc for ThisPc {
           self.read_sound().await
         }
         Action::Monitor { id, change } => self.change_monitor(&id, &change).await,
-        Action::Power(_) => Err(Error::Internal("The service can't do this yet".into())),
+        Action::Power(command) => self.run_power(command).await,
       }
     }
     .boxed()
@@ -215,6 +246,10 @@ impl Pc for ThisPc {
     self.refresh_players.notify_one();
     self.refresh_sound.notify_one();
     self.refresh_monitors.notify_one();
+
+    if let Some(power) = &self.power {
+      power.refresh();
+    }
   }
 
   fn cover_art(&self, player: String) -> BoxFuture<'_, Result<Image, Error>> {

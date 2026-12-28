@@ -17,7 +17,7 @@ use super::PretendPc;
 use crate::{
   server::Server,
   socket::Ending,
-  state::{Monitor, Notice, Player, Schedule, Sound, publish},
+  state::{Monitor, Notice, Player, PowerAction, Schedule, Sound, publish},
 };
 
 /// What a test can do to the PC. Each one is answered with its result.
@@ -32,6 +32,7 @@ enum Control {
   Schedules(Vec<Schedule>),
   Notice(Notice),
   Refuse(bool),
+  GoingDown(PowerAction),
   /// In milliseconds.
   Delay(u64),
   /// Cuts every connection without a word.
@@ -98,6 +99,7 @@ impl Controlled {
         // Fails when nobody is connected
         let _ = state.notices.send(notice);
       }
+      Control::GoingDown(action) => publish(&state.going_down, Some(action)),
       Control::Refuse(refuses) => self.pc.refuse(refuses),
       Control::Delay(milliseconds) => self.pc.delay(Duration::from_millis(milliseconds)),
       Control::Drop => self.disconnect(),

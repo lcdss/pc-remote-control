@@ -45,6 +45,7 @@ impl PretendPc {
     publish(&self.state.sound, Some(sound()));
     publish(&self.state.monitors, monitors());
     publish(&self.state.schedules, Vec::new());
+    publish(&self.state.going_down, None);
   }
 
   pub fn refuse(&self, refuses: bool) {

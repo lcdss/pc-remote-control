@@ -12,7 +12,12 @@ use tokio_tungstenite::{
   tungstenite::{self, Message, client::IntoClientRequest},
 };
 
-use crate::{Server, pc::Action, pretend::PretendPc, state::State};
+use crate::{
+  Server,
+  pc::Action,
+  pretend::PretendPc,
+  state::{PowerAction, State, publish},
+};
 
 const PATIENCE: Duration = Duration::from_secs(5);
 
@@ -266,4 +271,15 @@ async fn a_renamed_input_shows_until_its_name_is_cleared() {
 
   device.send(2, "renameInput", rename("")).await;
   assert_eq!(device.until("monitors").await[0]["inputs"][1]["name"], "HDMI-1");
+}
+
+#[tokio::test]
+async fn a_device_learns_why_the_pc_goes_down() {
+  let pc = test_pc("down").await;
+  let mut device = pc.connect().await;
+
+  publish(&pc.server.state.going_down, Some(PowerAction::Reboot));
+
+  assert_eq!(device.receive().await.unwrap(), json!({ "type": "goingDown", "data": "reboot" }));
+  assert_eq!(device.close_code().await, Some(4004));
 }

@@ -2,9 +2,12 @@
 set -e
 
 if [ "$1" = configure ] && [ -n "$2" ]; then
-  # An update. Only restarts where it runs
+  # An update. Only restarts where it runs, which deb-systemd-invoke can't do for users
   deb-systemd-invoke --user daemon-reload || true
-  deb-systemd-invoke --user try-restart pc-remote-control.service || true
+  systemctl --no-legend --quiet list-units 'user@*' | sed -n 's/.*user@\([0-9]*\)\.service.*/\1/p' |
+    while read -r uid; do
+      systemctl --user --machine="$uid@" --quiet try-restart pc-remote-control.service || true
+    done
 elif [ "$1" = configure ]; then
   cat <<EOF
 To start PC Remote Control with the PC, as your own user:

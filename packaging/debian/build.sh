@@ -28,6 +28,9 @@ install -Dm644 "$built/$id.png" "$root/usr/share/icons/hicolor/256x256/apps/$id.
 install -Dm644 "$built/$id.metainfo.xml" "$root/usr/share/metainfo/$id.metainfo.xml"
 install -d "$root/usr/lib/systemd/user"
 "$service" unit "$id" "$home/pc-remote-service" > "$root/usr/lib/systemd/user/$unit"
+# Monitors need it, and ddcutil only loads it itself from version 2 on
+install -d "$root/usr/lib/modules-load.d"
+echo i2c-dev > "$root/usr/lib/modules-load.d/pc-remote-control.conf"
 doc=$root/usr/share/doc/pc-remote-control
 install -Dm644 -t "$doc" packaging/debian/copyright
 ln -s "$home/window-files/nsh/assets/assets/licenses/third-party.md" "$doc/third-party.md"

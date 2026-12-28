@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { type Connection, isLocal, useConnection } from "../connection";
 import { useRemoteState } from "../events";
 import { Access } from "./access";
@@ -13,19 +14,26 @@ import { Unreachable } from "./unreachable";
 
 export function App() {
   const connection = useConnection();
+  const [changingAddress, setChangingAddress] = useState(false);
+  const onChangeAddress = () => setChangingAddress(true);
 
-  if (!connection) {
-    return <Connect />;
+  if (!connection || changingAddress) {
+    return <Connect connection={connection} onConnect={() => setChangingAddress(false)} />;
   }
 
   if (!connection.key) {
-    return <Pair address={connection.address} name={connection.name} />;
+    return <Pair address={connection.address} name={connection.name} onChangeAddress={onChangeAddress} />;
   }
 
-  return <Remote key={connection.address} connection={connection} />;
+  return <Remote key={connection.address} connection={connection} onChangeAddress={onChangeAddress} />;
 }
 
-function Remote({ connection }: { connection: Connection }) {
+interface RemoteProps {
+  connection: Connection;
+  onChangeAddress: () => void;
+}
+
+function Remote({ connection, onChangeAddress }: RemoteProps) {
   const { status, players, volume, schedules, monitors, presets, devices } = useRemoteState(connection);
 
   if (status === "connecting") {
@@ -33,7 +41,7 @@ function Remote({ connection }: { connection: Connection }) {
   }
 
   if (status === "unreachable") {
-    return <Unreachable connection={connection} />;
+    return <Unreachable connection={connection} onChangeAddress={onChangeAddress} />;
   }
 
   return (

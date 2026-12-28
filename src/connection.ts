@@ -37,14 +37,6 @@ function readSaved(): Connection | null {
   return saved ? JSON.parse(saved) : null;
 }
 
-function save(connection: Connection | null) {
-  if (connection) {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(connection));
-  } else {
-    localStorage.removeItem(STORAGE_KEY);
-  }
-}
-
 function subscribe(listener: () => void) {
   listeners.add(listener);
 
@@ -77,11 +69,11 @@ export function getConnection() {
   return current;
 }
 
-export function setConnection(connection: Connection | null) {
+export function setConnection(connection: Connection) {
   current = connection;
 
   if (!isLocal) {
-    save(connection);
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(connection));
   }
 
   for (const listener of listeners) {

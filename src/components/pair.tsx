@@ -3,7 +3,13 @@ import { pair } from "../api";
 import { setConnection } from "../connection";
 import { Button } from "./ui";
 
-export function Pair({ address, name }: { address: string; name?: string }) {
+interface PairProps {
+  address: string;
+  name?: string;
+  onChangeAddress: () => void;
+}
+
+export function Pair({ address, name, onChangeAddress }: PairProps) {
   const [failed, setFailed] = useState(false);
 
   const onSubmit = async (event: FormEvent<HTMLFormElement>) => {
@@ -50,7 +56,7 @@ export function Pair({ address, name }: { address: string; name?: string }) {
       />
       {failed && <span className="text-rose-200">Wrong or expired code, or {address} can't be reached</span>}
       <Button type="submit">Pair</Button>
-      <Button onClick={() => setConnection(null)}>Change address</Button>
+      <Button onClick={onChangeAddress}>Change address</Button>
     </form>
   );
 }

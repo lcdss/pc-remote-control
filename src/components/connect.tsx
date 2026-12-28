@@ -1,14 +1,21 @@
 import type { FormEvent } from "react";
-import { normalizeAddress, setConnection } from "../connection";
+import { type Connection, normalizeAddress, setConnection } from "../connection";
 import { Button } from "./ui";
 
-export function Connect() {
+interface ConnectProps {
+  /** Kept when only the address changes. */
+  connection: Connection | null;
+  onConnect: () => void;
+}
+
+export function Connect({ connection, onConnect }: ConnectProps) {
   const onSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
 
     const address = new FormData(event.currentTarget).get("address");
 
-    setConnection({ address: normalizeAddress(String(address)) });
+    setConnection({ ...connection, address: normalizeAddress(String(address)) });
+    onConnect();
   };
 
   return (
@@ -18,6 +25,7 @@ export function Connect() {
         id="address"
         name="address"
         className="px-2 py-3"
+        defaultValue={connection?.address}
         placeholder="192.168.1.100"
         autoCapitalize="none"
         autoCorrect="off"

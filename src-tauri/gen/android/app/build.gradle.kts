@@ -27,7 +27,7 @@ android {
     }
     signingConfigs {
       create("release") {
-          val keyPropertiesFile = rootProject.file("key.properties")
+          val keyPropertiesFile = file("${System.getProperty("user.home")}/.android/pc-remote-control.properties")
           val keyProperties = Properties()
           if (keyPropertiesFile.exists()) {
               keyProperties.load(FileInputStream(keyPropertiesFile))

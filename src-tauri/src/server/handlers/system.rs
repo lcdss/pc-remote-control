@@ -1,7 +1,7 @@
 use std::{
   collections::BTreeMap,
   sync::{LazyLock, Mutex, MutexGuard, PoisonError},
-  time::Duration,
+  time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
 use actix_web::{
@@ -19,16 +19,31 @@ use crate::server::{command::run, error::ApiError, live::Live, settings::SoundCh
 
 type ApiResult = Result<HttpResponse, ApiError>;
 
-static PENDING_SUSPEND: LazyLock<Mutex<Option<AbortHandle>>> = LazyLock::new(|| Mutex::new(None));
+struct PendingSuspend {
+  task: AbortHandle,
+  /// Milliseconds since the Unix epoch.
+  at: u64,
+}
 
-fn pending_suspend() -> MutexGuard<'static, Option<AbortHandle>> {
+static PENDING_SUSPEND: LazyLock<Mutex<Option<PendingSuspend>>> =
+  LazyLock::new(|| Mutex::new(None));
+
+fn pending_suspend() -> MutexGuard<'static, Option<PendingSuspend>> {
   PENDING_SUSPEND.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 fn cancel_pending_suspend() {
-  if let Some(handle) = pending_suspend().take() {
-    handle.abort();
+  if let Some(pending) = pending_suspend().take() {
+    pending.task.abort();
   }
+}
+
+/// Only one action can be scheduled, so a new one replaces whatever another device chose.
+async fn clear_schedules(tauri: &AppHandle) -> Result<(), ApiError> {
+  cancel_pending_suspend();
+  run(tauri, "shutdown", &["-c"]).await?;
+
+  Ok(())
 }
 
 async fn suspend(tauri: &AppHandle) -> Result<String, ApiError> {
@@ -36,11 +51,13 @@ async fn suspend(tauri: &AppHandle) -> Result<String, ApiError> {
 }
 
 fn schedule_suspend(tauri: AppHandle, delay: u32) {
-  cancel_pending_suspend();
+  let wait = Duration::from_secs(u64::from(delay) * 60);
+  let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
+  let at = u64::try_from((now + wait).as_millis()).unwrap_or(u64::MAX);
 
   let task = tokio::spawn(async move {
     println!("Waiting {delay} minutes before suspending...");
-    tokio::time::sleep(Duration::from_secs(u64::from(delay) * 60)).await;
+    tokio::time::sleep(wait).await;
     pending_suspend().take();
 
     match suspend(&tauri).await {
@@ -49,7 +66,7 @@ fn schedule_suspend(tauri: AppHandle, delay: u32) {
     }
   });
 
-  pending_suspend().replace(task.abort_handle());
+  pending_suspend().replace(PendingSuspend { task: task.abort_handle(), at });
 }
 
 #[derive(Deserialize)]
@@ -77,6 +94,8 @@ async fn execute_command(
 pub async fn start_action(tauri: &AppHandle, action: &str, delay: u32) -> Result<(), ApiError> {
   let delay_arg = format!("+{delay}");
 
+  clear_schedules(tauri).await?;
+
   match action {
     "poweroff" => run(tauri, "shutdown", &["--poweroff", &delay_arg]).await?,
     "reboot" => run(tauri, "shutdown", &["--reboot", &delay_arg]).await?,
@@ -98,9 +117,15 @@ struct AfterTrackPayload {
 
 #[post("/state/{action:poweroff|reboot|suspend}/after-track")]
 async fn execute_after_track(
-  (action, payload, live): (Path<String>, Json<AfterTrackPayload>, Data<Live>),
+  (action, payload, data, live): (
+    Path<String>,
+    Json<AfterTrackPayload>,
+    Data<AppState>,
+    Data<Live>,
+  ),
 ) -> ApiResult {
   live.wait_for_track(action.into_inner(), &payload.player)?;
+  clear_schedules(&data.tauri).await?;
   live.refresh_schedules().await;
 
   Ok(HttpResponse::Ok().finish())
@@ -137,21 +162,36 @@ async fn lock(data: Data<AppState>) -> ApiResult {
 pub struct SystemSchedule {
   pub action: String,
   #[serde(skip_serializing_if = "Option::is_none")]
-  pub date: Option<String>,
+  pub date: Option<ScheduleDate>,
   /// The title of the track that has to end first.
   #[serde(skip_serializing_if = "Option::is_none")]
   pub track: Option<String>,
+  /// The unique name of the player playing it.
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub player: Option<String>,
+}
+
+#[derive(Debug, PartialEq, Serialize)]
+#[serde(untagged)]
+pub enum ScheduleDate {
+  /// In the PC's time zone, as shutdown reports it.
+  Local(String),
+  /// Milliseconds since the Unix epoch.
+  Epoch(u64),
 }
 
 pub async fn read_schedules(tauri: &AppHandle) -> Result<Vec<SystemSchedule>, ApiError> {
   let output = tauri.shell().command("shutdown").arg("--show").output().await?;
 
   if !output.status.success() {
-    if pending_suspend().is_none() {
-      return Ok(vec![]);
-    }
+    let suspend = pending_suspend().as_ref().map(|pending| SystemSchedule {
+      action: "suspend".into(),
+      date: Some(ScheduleDate::Epoch(pending.at)),
+      track: None,
+      player: None,
+    });
 
-    return Ok(vec![SystemSchedule { action: "suspend".into(), date: None, track: None }]);
+    return Ok(suspend.into_iter().collect());
   }
 
   let text = String::from_utf8_lossy(&output.stderr);
@@ -170,7 +210,12 @@ pub async fn read_schedules(tauri: &AppHandle) -> Result<Vec<SystemSchedule>, Ap
       .ok_or_else(|| ApiError::Internal(format!("Unexpected shutdown --show output: {text}")))?;
   let action = if action == "Reboot" { "reboot" } else { "poweroff" };
 
-  Ok(vec![SystemSchedule { action: action.into(), date: Some(date.into()), track: None }])
+  Ok(vec![SystemSchedule {
+    action: action.into(),
+    date: Some(ScheduleDate::Local(date.into())),
+    track: None,
+    player: None,
+  }])
 }
 
 const DEFAULT_SINK: &str = "@DEFAULT_SINK@";

@@ -116,6 +116,7 @@ impl Live {
       action: waiting.action.clone(),
       date: None,
       track: Some(waiting.title.clone()),
+      player: Some(waiting.player.clone()),
     });
 
     let schedules = match after_track {

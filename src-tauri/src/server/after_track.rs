@@ -16,7 +16,7 @@ pub struct AfterTrack {
   pub action: String,
   pub title: String,
   /// The player's unique name.
-  player: String,
+  pub player: String,
   url: Option<String>,
   length: f64,
   last: Sample,

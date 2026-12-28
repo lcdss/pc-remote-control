@@ -45,8 +45,8 @@ export function Slider({
     try {
       await onChange?.(shown);
     } catch (err) {
-      console.error(err);
       setChosen(null);
+      throw err;
     }
   };
 

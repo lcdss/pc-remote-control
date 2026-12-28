@@ -1,10 +1,10 @@
 use std::{
   sync::{
     atomic::{AtomicU64, Ordering},
-    Arc,
+    Arc, Mutex, MutexGuard, PoisonError,
   },
   thread,
-  time::Duration,
+  time::{Duration, Instant},
 };
 
 use dbus::blocking::Connection;
@@ -14,11 +14,12 @@ use tauri_plugin_shell::{process::CommandEvent, ShellExt};
 use tokio::sync::watch;
 
 use super::{
+  after_track::{AfterTrack, Outcome},
   devices::{Device, Devices},
   error::ApiError,
   handlers::{
     media_player::{read_players, Player},
-    system::{read_schedules, read_sound, Sound, SystemSchedule},
+    system::{read_schedules, read_sound, start_action, Sound, SystemSchedule},
   },
   monitors::{Monitor, MonitorChange, Monitors},
   settings::{Preset, PresetContent, Settings},
@@ -30,6 +31,9 @@ const MONITOR_RESYNC_INTERVAL: Duration = Duration::from_secs(30);
 const RETRY_DELAY: Duration = Duration::from_secs(3);
 /// Players send several signals for a single change.
 const SIGNAL_BURST: Duration = Duration::from_millis(50);
+
+/// Minutes to cancel an action once its track ends.
+const AFTER_TRACK_DELAY: u32 = 1;
 
 const PLAYER_SIGNALS: [&str; 3] = [
   "type='signal',interface='org.freedesktop.DBus.Properties',member='PropertiesChanged',\
@@ -63,6 +67,7 @@ pub struct Live {
   displays: Monitors,
   settings: Settings,
   monitor_changes: AtomicU64,
+  after_track: Mutex<Option<AfterTrack>>,
 }
 
 impl Live {
@@ -78,6 +83,7 @@ impl Live {
       devices: Devices::default(),
       settings,
       monitor_changes: AtomicU64::default(),
+      after_track: Mutex::default(),
     });
 
     let players = live.clone();
@@ -101,7 +107,66 @@ impl Live {
   }
 
   pub async fn refresh_schedules(&self) {
-    publish(&self.schedules, read_schedules(&self.tauri).await);
+    let after_track = self.after_track().as_ref().map(|waiting| SystemSchedule {
+      action: waiting.action.clone(),
+      date: None,
+      track: Some(waiting.title.clone()),
+    });
+
+    let schedules = match after_track {
+      Some(schedule) => Ok(vec![schedule]),
+      None => read_schedules(&self.tauri).await,
+    };
+
+    publish(&self.schedules, schedules);
+  }
+
+  /// Runs a system action once the player's current track ends.
+  pub fn wait_for_track(&self, action: String, player: &str) -> Result<(), ApiError> {
+    let players = read_players()?;
+    let player = players
+      .iter()
+      .find(|candidate| candidate.name == player)
+      .ok_or_else(|| ApiError::NotFound("Player not found".into()))?;
+
+    self.after_track().replace(AfterTrack::new(action, player, Instant::now())?);
+
+    Ok(())
+  }
+
+  /// Tells whether an action was waiting.
+  pub fn stop_waiting_for_track(&self) -> bool {
+    self.after_track().take().is_some()
+  }
+
+  fn after_track(&self) -> MutexGuard<'_, Option<AfterTrack>> {
+    self.after_track.lock().unwrap_or_else(PoisonError::into_inner)
+  }
+
+  fn check_after_track(self: &Arc<Self>, players: &[Player]) {
+    let mut slot = self.after_track();
+    let Some(waiting) = slot.as_mut() else {
+      return;
+    };
+    let outcome = waiting.check(players, Instant::now());
+
+    if outcome == Outcome::Waiting {
+      return;
+    }
+
+    let action = waiting.action.clone();
+    let live = self.clone();
+    slot.take();
+
+    tauri::async_runtime::spawn(async move {
+      if outcome == Outcome::Finished {
+        if let Err(err) = start_action(&live.tauri, &action, AFTER_TRACK_DELAY).await {
+          eprintln!("Failed to {action} after the track: {err}");
+        }
+      }
+
+      live.refresh_schedules().await;
+    });
   }
 
   pub async fn change_monitor(&self, id: &str, change: &MonitorChange) -> Result<(), ApiError> {
@@ -202,15 +267,21 @@ impl Live {
     publish(&self.sound, read_sound(&self.tauri).await.map(Some));
   }
 
-  fn refresh_players(&self) {
-    publish(&self.players, read_players());
+  fn refresh_players(self: &Arc<Self>) {
+    let players = read_players();
+
+    if let Ok(players) = &players {
+      self.check_after_track(players);
+    }
+
+    publish(&self.players, players);
   }
 
   fn has_clients(&self) -> bool {
     self.players.receiver_count() > 0
   }
 
-  fn watch_players(&self) {
+  fn watch_players(self: &Arc<Self>) {
     loop {
       if let Err(err) = self.listen_to_players() {
         eprintln!("Lost the media player signals: {err}");
@@ -220,7 +291,7 @@ impl Live {
     }
   }
 
-  fn listen_to_players(&self) -> Result<(), dbus::Error> {
+  fn listen_to_players(self: &Arc<Self>) -> Result<(), dbus::Error> {
     let connection = Connection::new_session()?;
 
     for rule in PLAYER_SIGNALS {
@@ -233,7 +304,9 @@ impl Live {
       thread::sleep(SIGNAL_BURST);
       while connection.channel().blocking_pop_message(Duration::ZERO)?.is_some() {}
 
-      if self.has_clients() {
+      let is_waiting = self.after_track().is_some();
+
+      if self.has_clients() || is_waiting {
         self.refresh_players();
       }
     }

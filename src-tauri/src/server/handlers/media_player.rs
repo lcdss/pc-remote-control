@@ -6,29 +6,30 @@ use serde::{Deserialize, Serialize};
 
 use crate::server::error::ApiError;
 
-#[derive(PartialEq, Serialize)]
+#[derive(Default, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Player {
   id: String,
-  name: String,
+  /// Unique among the running players.
+  pub name: String,
   bus_name: String,
-  title: String,
+  pub title: String,
   #[serde(skip_serializing_if = "Option::is_none")]
-  url: Option<String>,
+  pub url: Option<String>,
   #[serde(skip_serializing_if = "Option::is_none")]
   art_url: Option<String>,
   #[serde(skip_serializing_if = "Option::is_none")]
   artists: Option<Vec<String>>,
   #[serde(skip_serializing_if = "Option::is_none")]
-  length: Option<u64>,
+  pub length: Option<u64>,
   #[serde(skip_serializing_if = "Option::is_none")]
-  position: Option<u64>,
+  pub position: Option<u64>,
   #[serde(skip_serializing_if = "Option::is_none")]
   volume: Option<f64>,
   #[serde(skip_serializing_if = "Option::is_none")]
-  playback_rate: Option<f64>,
+  pub playback_rate: Option<f64>,
   #[serde(skip_serializing_if = "Option::is_none")]
-  status: Option<String>,
+  pub status: Option<String>,
   fullscreen: bool,
   can_play: bool,
   can_pause: bool,

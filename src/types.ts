@@ -98,6 +98,8 @@ export interface Sound {
 export interface SystemSchedule {
   action: SystemAction;
   date?: string;
+  /** The title of the track that has to end first. */
+  track?: string;
 }
 
 export function isVolumeCommand(command: PlayerCommand): command is { type: "volume"; data: { volume: number } } {

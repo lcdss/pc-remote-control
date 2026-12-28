@@ -75,6 +75,10 @@ export function executeSystemAction({ action, delay }: ExecuteSystemActionInput)
   return client().post(`system/state/${action}`, { json: { delay } }).text();
 }
 
+export function executeAfterTrack({ action, player }: { action: SystemAction; player: string }) {
+  return client().post(`system/state/${action}/after-track`, { json: { player } }).text();
+}
+
 export function cancelSystemAction({ action }: { action: SystemAction }) {
   return client().get(`system/state/${action}/cancel`).text();
 }

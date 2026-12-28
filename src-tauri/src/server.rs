@@ -1,3 +1,4 @@
+mod after_track;
 pub mod auth;
 mod command;
 mod devices;
@@ -119,6 +120,7 @@ fn routes(config: &mut ServiceConfig) {
       web::scope("/system")
         .wrap(from_fn(require_key))
         .service(system::execute_command)
+        .service(system::execute_after_track)
         .service(system::cancel_command)
         .service(system::lock)
         .service(system::change_volume)

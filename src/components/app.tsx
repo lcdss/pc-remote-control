@@ -50,7 +50,7 @@ function Remote({ connection, onChangeAddress }: RemoteProps) {
     <div className="p-2 text-white">
       <h2 className="m-0 mb-2">System</h2>
       <div className="border-light-700 mb-5 border-1 border-solid p-2">
-        <Schedule schedules={schedules} />
+        <Schedule schedules={schedules} players={players} />
         <div className="grid p-2">
           <Button onClick={lockPc}>Lock</Button>
         </div>

@@ -66,22 +66,43 @@ async fn execute_command(
     Data<Live>,
   ),
 ) -> ApiResult {
-  let delay = payload.delay;
-  let delay_arg = format!("+{delay}");
-
-  match action.as_str() {
-    "poweroff" => run(&data.tauri, "shutdown", &["--poweroff", &delay_arg]).await?,
-    "reboot" => run(&data.tauri, "shutdown", &["--reboot", &delay_arg]).await?,
-    _ if delay > 0 => {
-      schedule_suspend(data.tauri.clone(), delay);
-      live.refresh_schedules().await;
-      return Ok(HttpResponse::Ok().finish());
-    }
-    _ => suspend(&data.tauri).await?,
-  };
-
+  live.stop_waiting_for_track();
+  start_action(&data.tauri, &action, payload.delay).await?;
   live.refresh_schedules().await;
   println!("{action} command executed successfully!");
+  Ok(HttpResponse::Ok().finish())
+}
+
+/// Runs a system action after some minutes.
+pub async fn start_action(tauri: &AppHandle, action: &str, delay: u32) -> Result<(), ApiError> {
+  let delay_arg = format!("+{delay}");
+
+  match action {
+    "poweroff" => run(tauri, "shutdown", &["--poweroff", &delay_arg]).await?,
+    "reboot" => run(tauri, "shutdown", &["--reboot", &delay_arg]).await?,
+    _ if delay > 0 => {
+      schedule_suspend(tauri.clone(), delay);
+      return Ok(());
+    }
+    _ => suspend(tauri).await?,
+  };
+
+  Ok(())
+}
+
+#[derive(Deserialize)]
+struct AfterTrackPayload {
+  /// The player's unique name.
+  player: String,
+}
+
+#[post("/state/{action:poweroff|reboot|suspend}/after-track")]
+async fn execute_after_track(
+  (action, payload, live): (Path<String>, Json<AfterTrackPayload>, Data<Live>),
+) -> ApiResult {
+  live.wait_for_track(action.into_inner(), &payload.player)?;
+  live.refresh_schedules().await;
+
   Ok(HttpResponse::Ok().finish())
 }
 
@@ -89,6 +110,11 @@ async fn execute_command(
 async fn cancel_command(
   (action, data, live): (Path<String>, Data<AppState>, Data<Live>),
 ) -> ApiResult {
+  if live.stop_waiting_for_track() {
+    live.refresh_schedules().await;
+    return Ok(HttpResponse::Ok().finish());
+  }
+
   if action.as_str() == "suspend" {
     cancel_pending_suspend();
   } else {
@@ -109,9 +135,12 @@ async fn lock(data: Data<AppState>) -> ApiResult {
 
 #[derive(Debug, PartialEq, Serialize)]
 pub struct SystemSchedule {
-  action: String,
+  pub action: String,
   #[serde(skip_serializing_if = "Option::is_none")]
-  date: Option<String>,
+  pub date: Option<String>,
+  /// The title of the track that has to end first.
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub track: Option<String>,
 }
 
 pub async fn read_schedules(tauri: &AppHandle) -> Result<Vec<SystemSchedule>, ApiError> {
@@ -122,7 +151,7 @@ pub async fn read_schedules(tauri: &AppHandle) -> Result<Vec<SystemSchedule>, Ap
       return Ok(vec![]);
     }
 
-    return Ok(vec![SystemSchedule { action: "suspend".into(), date: None }]);
+    return Ok(vec![SystemSchedule { action: "suspend".into(), date: None, track: None }]);
   }
 
   let text = String::from_utf8_lossy(&output.stderr);
@@ -141,7 +170,7 @@ pub async fn read_schedules(tauri: &AppHandle) -> Result<Vec<SystemSchedule>, Ap
       .ok_or_else(|| ApiError::Internal(format!("Unexpected shutdown --show output: {text}")))?;
   let action = if action == "Reboot" { "reboot" } else { "poweroff" };
 
-  Ok(vec![SystemSchedule { action: action.into(), date: Some(date.into()) }])
+  Ok(vec![SystemSchedule { action: action.into(), date: Some(date.into()), track: None }])
 }
 
 const DEFAULT_SINK: &str = "@DEFAULT_SINK@";

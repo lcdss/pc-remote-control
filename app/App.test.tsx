@@ -1,5 +1,16 @@
 import { beforeEach, expect, open, test } from "nsh/test";
+import type { Player } from "./src/types";
 import { control, PC_ADDRESS } from "./test-pc";
+
+const PAUSED: Partial<Player> = {
+  id: "Player",
+  name: "p",
+  title: "No tracks",
+  status: "paused",
+  canPlay: true,
+  canControl: true,
+  hasPosition: true,
+};
 
 beforeEach(async () => {
   await control("reset");
@@ -44,72 +55,123 @@ test("the window connects by itself, and again after the connection drops", asyn
   await app.waitFor("Sintel");
 
   await control("drop");
-  await app.waitFor("Can't reach the PC");
+  await app.waitFor("The service isn't answering");
   await app.waitFor("Sintel");
 });
 
 test("a command changes the PC, and a refused one tells why", async () => {
   const app = await openPaired();
 
-  await app.press("label:Pause VLC media player");
-  await app.waitFor("label:Play VLC media player");
+  await app.press("label:Pause");
+  await app.waitFor("label:Play");
   expect(await control("log")).toEqual([{ player: { name: "vlc", command: { command: "pause" } } }]);
 
   await control("refuse", true);
-  await app.press("label:Play VLC media player");
+  await app.press("label:Play");
   await app.waitFor("That didn't work: The PC said no");
 });
 
 test("quick steps are sent once", async () => {
   const app = await openPaired();
 
-  await app.press("label:Raise VLC media player volume");
-  await app.press("label:Raise VLC media player volume");
-  await app.waitFor("60%");
+  await app.press("label:Raise PC volume");
+  await app.press("label:Raise PC volume");
+  await app.waitFor("50%");
   await app.wait(500);
 
-  const command = { command: "volume", value: 60 };
-  expect(await control("log")).toEqual([{ player: { name: "vlc", command } }]);
+  expect(await control("log")).toEqual([{ sound: { volume: 50 } }]);
 });
 
 test("a slider goes back when the PC refuses the value", async () => {
   const app = await openPaired();
   await control("refuse", true);
 
-  await app.press("label:Raise VLC media player volume");
-  await app.waitFor("55%");
-  await app.waitFor("50%");
+  await app.press("label:Raise PC volume");
+  await app.waitFor("45%");
+  await app.waitFor("40%");
 });
 
 test("dragging a slider sends where it stops", async () => {
   const app = await openPaired();
-  const slider = "role:adjustable[VLC media player volume]";
+  const slider = "role:adjustable[PC volume]";
   const width = app.layout(slider)?.width ?? 0;
 
   await app.drag(slider, { x: width / 4, y: 0 });
   await app.wait(300);
 
   const shown = Number.parseInt(app.accessibility(slider)?.value ?? "", 10);
-  const command = { command: "volume", value: shown };
-  expect(shown).toBeGreaterThan(65);
-  expect(await control("log")).toEqual([{ player: { name: "vlc", command } }]);
+  expect(shown).toBeGreaterThan(55);
+  expect(await control("log")).toEqual([{ sound: { volume: shown } }]);
 });
 
-test("the wheel and the keyboard change a slider", async () => {
+test("the arrow keys move the position", async () => {
   const app = await openOnPc();
   await app.waitFor("Sintel");
-  await app.press("PC");
+  await control("players", [{ ...PAUSED, position: 60, length: 888 }]);
+  await app.waitFor("1:00");
 
-  await app.wheel("role:adjustable[Volume]", { y: -100 });
-  await app.waitFor("42%");
-
-  // Past the three themes
-  for (let stop = 0; stop < 4; stop += 1) {
+  while (!app.shows("1:01")) {
     await app.keyboard.press("tab");
+    await app.keyboard.press("right");
   }
 
-  await app.keyboard.press("pagedown");
-  await app.waitFor("32%");
+  await app.wait(400);
+  expect(await control("log")).toEqual([{ player: { name: "p", command: { command: "position", value: 61 } } }]);
+});
+
+test("a sheet sends its waiting step when it closes", async () => {
+  const app = await openPaired();
+
+  await app.press("label:VLC media player volume, 50%");
+  await app.press("label:Raise Volume");
+  await app.press("label:Close");
+  await app.waitFor("Volume 55%");
+
+  expect(await control("log")).toEqual([{ player: { name: "vlc", command: { command: "volume", value: 55 } } }]);
+});
+
+test("a sheet closes when its player disappears", async () => {
+  const app = await openPaired();
+  await app.press("label:Quit VLC media player");
+  await app.waitFor("Quit VLC media player?");
+
+  await control("players", [PAUSED]);
+  await app.waitFor("Quit VLC media player?", { state: "gone" });
+});
+
+test("another player can be picked, and stays until it closes", async () => {
+  const app = await openPaired();
+
+  await app.press("Nightcall");
+  await app.waitFor("Playing, VLC media player");
+  await control("players", [PAUSED]);
+  await app.waitFor("No tracks");
+  expect(app.shows("Other players")).toBe(false);
+});
+
+test("a player without tracks jumps by seconds", async () => {
+  const app = await openPaired();
+  await control("players", [{ ...PAUSED, position: 60, length: 888 }]);
+
+  await app.waitFor("label:Forward 30 seconds");
+  await app.press("label:Forward 30 seconds");
+  await app.waitUntil(() => app.shows("1:30"));
+
+  expect(await control("log")).toEqual([{ player: { name: "p", command: { command: "position", value: 90 } } }]);
+});
+
+test("the phone tells why the PC went down, until it's back", async () => {
+  const app = await openPaired();
+
+  await control("goingDown", "suspend");
+  await app.waitFor("The PC is suspended");
+  await app.wait(3_500);
+  expect(app.shows("The PC is suspended")).toBe(true);
+
+  await control("reset");
+  await app.waitFor("Sintel");
+  await control("drop");
+  await app.waitFor("Can't reach the PC");
 });
 
 test("the window stays until the PC takes the step that still waits", async () => {
@@ -117,14 +179,13 @@ test("the window stays until the PC takes the step that still waits", async () =
   await app.waitFor("Sintel");
   await control("delay", 400);
 
-  await app.press("label:Raise VLC media player volume");
+  await app.press("label:Raise PC volume");
   await app.window("main").pressClose();
   await app.wait(200);
   expect(app.window("main").state()).not.toBeNull();
   await app.waitUntil(() => app.window("main").state() === null);
 
-  const command = { command: "volume", value: 55 };
-  expect(await control("log")).toEqual([{ player: { name: "vlc", command } }]);
+  expect(await control("log")).toEqual([{ sound: { volume: 45 } }]);
 });
 
 test("Back returns to Media", async () => {

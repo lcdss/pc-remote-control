@@ -1,7 +1,8 @@
-import { type KeyEvent, PanResponder, signal, Text, View, type WheelEvent } from "nsh";
+import { PanResponder, signal, Text, View, type WheelEvent } from "nsh";
 import type { HeldValue } from "../held-value";
 import { Key } from "./button";
 import { Icon, type IconName } from "./icon";
+import { createSliderKeys } from "./slider-keys";
 
 const DRAG_THRESHOLD = 4;
 /** A finger that moved this far down is scrolling the page. */
@@ -9,7 +10,7 @@ const SCROLL_THRESHOLD = 10;
 /** Touchpads send many small moves, a mouse wheel one line per notch. */
 const POINTS_PER_STEP = 50;
 const THUMB_WIDTH = 4;
-const PAGE = 10;
+const PAGE_STEPS = 10;
 
 interface FaderProps {
   label: string;
@@ -23,6 +24,8 @@ interface FaderProps {
   format?: (value: number) => string;
   /** Without keys, the mouse wheel makes the small changes. */
   hasKeys?: boolean;
+  /** Shows the value without the color of an active one. */
+  isMuted?: boolean;
 }
 
 /** A thick slider that drags from where it is, so a stray tap changes nothing. */
@@ -83,17 +86,14 @@ export function Fader(props: FaderProps) {
     }
   };
 
-  const onKeyDown = ({ key }: KeyEvent) => {
-    const difference = KEY_STEPS[key];
-
-    if (difference !== undefined) {
-      stepBy(difference * step());
-    } else if (key === "Home") {
-      props.held.settle(min());
-    } else if (key === "End") {
-      props.held.settle(max());
-    }
-  };
+  const keys = createSliderKeys({
+    min,
+    max,
+    step,
+    page: () => step() * PAGE_STEPS,
+    stepBy,
+    set: props.held.settle,
+  });
 
   const nudgeKey = (direction: 1 | -1) => (
     <Key
@@ -122,8 +122,7 @@ export function Fader(props: FaderProps) {
           accessibilityValue={{ min: min(), max: max(), now: value(), text: text() }}
           accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
           onAccessibilityAction={({ actionName }) => stepBy(actionName === "increment" ? nudge() : -nudge())}
-          captureKeys={CAPTURED_KEYS}
-          onKeyDown={onKeyDown}
+          {...keys}
           panActivation={{ activeOffsetX: DRAG_THRESHOLD, failOffsetY: SCROLL_THRESHOLD }}
           {...panHandlers}
           onLayout={(event) => width.set(event.bounds.size.width)}
@@ -131,7 +130,7 @@ export function Fader(props: FaderProps) {
         >
           {/* On the view above, panActivation would leave the wheel to the page */}
           <View class="absolute inset-0" onWheel={hasKeys() ? undefined : onWheel}>
-            <View class="absolute inset-y-0 left-0 bg-blush" style={{ width: filled() }} />
+            <View class="absolute inset-y-0 left-0" classList={{ "bg-blush": !props.isMuted }} style={{ width: filled() }} />
             <View class="absolute inset-y-0 bg-foreground" style={{ left: thumb(), width: THUMB_WIDTH }} />
           </View>
         </View>
@@ -140,17 +139,6 @@ export function Fader(props: FaderProps) {
     </View>
   );
 }
-
-const KEY_STEPS: Record<string, number> = {
-  ArrowRight: 1,
-  ArrowUp: 1,
-  ArrowLeft: -1,
-  ArrowDown: -1,
-  PageUp: PAGE,
-  PageDown: -PAGE,
-};
-/** They would also scroll the page. */
-const CAPTURED_KEYS = ["left", "right", "up", "down", "pageup", "pagedown", "home", "end"];
 
 function percent(value: number) {
   return `${value}%`;

@@ -9,15 +9,21 @@ interface FieldProps {
   placeholder?: string;
   keyboard?: InputProps["keyboardType"];
   maxLength?: number;
-  isMono?: boolean;
+  look?: "text" | "mono" | "code";
   autoFocus?: boolean;
   onChange: (value: string) => void;
   onSubmit: () => void;
 }
 
+const LOOKS = {
+  text: "h-14 text-lg",
+  mono: "h-14 font-mono text-lg",
+  code: "h-[72px] text-center text-[36px] font-semibold tracking-[0.28em]",
+};
+
 export function Field(props: FieldProps) {
   return (
-    <View class="gap-1.5">
+    <View class="gap-2">
       <Text class="font-semibold text-foreground">{props.label}</Text>
       <Input
         value={props.value}
@@ -30,13 +36,13 @@ export function Field(props: FieldProps) {
         autoFocus={props.autoFocus ?? false}
         autoCapitalize="none"
         autoCorrect={false}
-        class={`h-12 rounded-(--radius) border bg-card px-3 text-base text-foreground placeholder:text-placeholder focus:border-ring ${props.isMono ? "font-mono" : ""} ${props.error ? "border-error" : "border-field-line"}`}
+        class={`rounded-(--radius) border bg-card px-4 text-foreground placeholder:text-placeholder focus:border-ring ${LOOKS[props.look ?? "text"]} ${props.error ? "border-ring" : "border-field-line"}`}
       />
       <If when={props.help}>
         <Text class="text-[13px] text-muted-foreground">{props.help}</Text>
       </If>
       <If when={props.error}>
-        <Text role="alert" class="text-[13px] text-error">
+        <Text role="alert" class="text-sm text-error">
           {props.error}
         </Text>
       </If>

@@ -2,13 +2,17 @@ import { cleanup, lifecycle, network, signal, wakeCount } from "nsh";
 import { Application } from "nsh/desktop";
 import { type Connection, connection, forgetKey, isLocal, readLocalConnection } from "./connection";
 import { doubtSession, type Ending, followOnce, type RemoteEvent } from "./socket";
-import type { Device, Monitor, Player, Preset, Schedule, Sound } from "./types";
+import { showMessage } from "./messages";
+import { POWER } from "./power";
+import type { Device, Monitor, Notice, Player, Preset, Schedule, Sound, SystemAction } from "./types";
 import { watch } from "./watch";
 
 const RECONNECT_DELAY = 3_000;
 
 /** What the PC last reported. Only the connection writes to it. */
 export const players = signal<Player[]>([]);
+/** When the players' positions were read. */
+export const playersReadAt = signal(0);
 export const sound = signal<Sound | null>(null);
 export const schedules = signal<Schedule[]>([]);
 export const monitors = signal<Monitor[]>([]);
@@ -17,14 +21,30 @@ export const devices = signal<Device[]>([]);
 
 export const status = signal<"connecting" | "connected" | "unreachable">("connecting");
 
+/** What took the PC down, when that's known. */
+export const downReason = signal<SystemAction | null>(null);
+
+const NOTICE_REASON = { skipped: "was skipped", stopped: "was stopped", closed: "was closed" };
+
 /** Ends the wait before the next attempt. */
 let retryNow: (() => void) | null = null;
 
+function tellNotice({ action, track, reason }: Notice) {
+  showMessage(`${POWER[action].label} canceled: ${track} ${NOTICE_REASON[reason]}`);
+}
+
 function receive(event: RemoteEvent) {
+  if (event.type === "goingDown") {
+    downReason.set(event.data);
+    return;
+  }
+
   status.set("connected");
+  downReason.set(null);
 
   switch (event.type) {
     case "players":
+      playersReadAt.set(Date.now());
       players.set(event.data);
       break;
     case "sound":
@@ -41,6 +61,9 @@ function receive(event: RemoteEvent) {
       break;
     case "devices":
       devices.set(event.data);
+      break;
+    case "notice":
+      tellNotice(event.data);
   }
 }
 

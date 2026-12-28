@@ -24,6 +24,7 @@ export type PlayerCommand =
   | { command: "volume" | "position" | "rate"; value: number };
 
 export const controlPlayer = (name: string, command: PlayerCommand) => run("player", { name, ...command });
+export const mute = (muted: boolean) => run("mute", muted);
 export const changeVolume = (volume: number) => run("volume", volume);
 export const changeBrightness = (id: string, brightness: number) =>
   run("monitor", { id, change: { brightness } }, MONITOR_TIMEOUT);

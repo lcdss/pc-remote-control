@@ -9,7 +9,8 @@
       "signal-hover": "#ff5f80",
       "blush": "#fecdd3",
       "ink": "#141415",
-      "field-line": "#7d787a"
+      "field-line": "#7d787a",
+      "paper": "#f5f3f4"
     },
     "light": {
       "background": "#f5f3f4",
@@ -20,6 +21,7 @@
       "line": "#d6d1d3",
       "muted-foreground": "#5a5658",
       "disabled": "#767173",
+      "track": "#8c8688",
       "placeholder": "#706b6d",
       "ring": "#be123c",
       "error": "#b0102f",
@@ -35,6 +37,7 @@
       "line": "#434345",
       "muted-foreground": "#b0acae",
       "disabled": "#858183",
+      "track": "#6f6b6d",
       "placeholder": "#918c8e",
       "ring": "#fb3b64",
       "error": "#ffa3b3",

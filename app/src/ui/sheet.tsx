@@ -17,6 +17,8 @@ export function openSheet(title: string, body: () => JSX.Element) {
   sheet.set({ title, body });
 }
 
+export const isSheetOpen = () => sheet() !== null;
+
 export function closeSheet() {
   sheet.set(null);
 }
@@ -36,11 +38,10 @@ export function SheetHost() {
       closeSheet();
     }
   };
-  const isOpen = () => sheet() !== null;
 
   return isLocal ? (
     <Dialog
-      open={isOpen()}
+      open={isSheetOpen()}
       onOpenChange={onOpenChange}
       animation="fade"
       backdropClass="bg-scrim"
@@ -50,7 +51,7 @@ export function SheetHost() {
     </Dialog>
   ) : (
     <Sheet
-      open={isOpen()}
+      open={isSheetOpen()}
       onOpenChange={onOpenChange}
       closeOnSwipe
       backdropClass="bg-scrim"
@@ -67,9 +68,9 @@ function SheetPage() {
       <If when={sheet()}>
         {(content) => (
           <Scroll class="shrink">
-            <View class="gap-4 p-4 pb-[calc(env(safe-area-inset-bottom)+16px)]">
+            <View class="gap-6 px-4 pt-6 pb-[calc(env(safe-area-inset-bottom)+16px)]">
               <View class="flex-row items-center gap-2">
-                <Text role="header" class="flex-1 text-[26px] font-bold text-foreground">
+                <Text role="header" class="flex-1 text-[26px] font-bold leading-[1.2] tracking-[-0.015em] text-foreground">
                   {content().title}
                 </Text>
                 <Key icon="close" label="Close" onPress={closeSheet} />

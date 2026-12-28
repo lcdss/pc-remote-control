@@ -11,13 +11,13 @@ const CODE = /^\d{6}$/;
 function FormPage(props: { title: string; intro: string; children?: JSX.Element }) {
   return (
     <Scroll class="flex-1">
-      <View class="w-full max-w-[480px] gap-8 self-center p-6 pb-[calc(env(keyboard-inset-height)+24px)]">
+      <View class="w-full max-w-[560px] gap-8 self-center px-5 pt-6 pb-[calc(env(keyboard-inset-height)+24px)]">
         <View class="flex-row items-center gap-3">
           <Image src={colorScheme() === "dark" ? logoDark : logoLight} style={{ width: 44, height: 44 }} />
           <Text class="text-xl font-semibold text-foreground">PC Remote Control</Text>
         </View>
         <View class="gap-2">
-          <Text role="header" class="text-[26px] font-bold text-foreground">
+          <Text role="header" class="text-[30px] font-bold leading-[1.2] tracking-[-0.015em] text-foreground">
             {props.title}
           </Text>
           <Text class="text-muted-foreground">{props.intro}</Text>
@@ -59,7 +59,7 @@ export function Connect(props: { onDone: () => void }) {
         help={`Port ${DEFAULT_PORT} is used if you leave it out.`}
         error={hasError() ? "Type the address shown on the PC, like 192.168.1.100." : undefined}
         keyboard="url"
-        isMono
+        look="mono"
         autoFocus
         onChange={(text) => {
           address.set(text);
@@ -132,7 +132,7 @@ export function Pair(props: { connection: Connection; onChangeAddress: () => voi
         error={codeError()}
         keyboard="number-pad"
         maxLength={6}
-        isMono
+        look="code"
         onChange={code.set}
         onSubmit={submit}
       />

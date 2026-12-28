@@ -48,12 +48,16 @@ export async function readLocalConnection() {
   setConnection({ address, key, name: "This PC" });
 }
 
+/** Keeps the address and the name for the next pairing. */
+export function pairAgain() {
+  const { address, name } = connection() as Connection;
+  setConnection({ address, name });
+}
+
 /** Goes back to pairing, unless the rejected key was already replaced. */
 export function forgetKey(rejected: string) {
-  const current = connection();
-
-  if (current?.key === rejected) {
-    setConnection({ address: current.address, name: current.name });
+  if (connection()?.key === rejected) {
+    pairAgain();
   }
 }
 

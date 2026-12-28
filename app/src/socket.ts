@@ -1,6 +1,6 @@
 import { connect, type WebSocketConnection } from "websocket";
 import type { Connection } from "./connection";
-import type { Device, Monitor, Notice, Player, Preset, Schedule, Sound } from "./types";
+import type { Device, Monitor, Notice, Player, Preset, Schedule, Sound, SystemAction } from "./types";
 
 const CONNECT_TIMEOUT = 5_000;
 /** The service sends a line at least every 5 seconds. */
@@ -24,7 +24,9 @@ export type RemoteEvent =
   | { type: "monitors"; data: Monitor[] }
   | { type: "presets"; data: Preset[] }
   | { type: "devices"; data: Device[] }
-  | { type: "notice"; data: Notice };
+  | { type: "notice"; data: Notice }
+  /** The last thing before the connection closes. */
+  | { type: "goingDown"; data: SystemAction };
 
 export type Ending = "lost" | "rejected" | "quitting";
 
@@ -203,6 +205,15 @@ function listen(socket: WebSocketConnection, signal: AbortSignal, onEvent: (even
 
 function receive(line: string, pending: Map<number, Pending>, onEvent: (event: RemoteEvent) => void) {
   const event: RemoteEvent | { type: "answer"; data: Answer } = JSON.parse(line);
+
+  if (event.type === "goingDown") {
+    // Whatever asked for this worked, and the PC won't answer anymore
+    pending.forEach(({ resolve, timer }) => {
+      clearTimeout(timer);
+      resolve(undefined);
+    });
+    pending.clear();
+  }
 
   if (event.type !== "answer") {
     onEvent(event);

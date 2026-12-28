@@ -1,24 +1,24 @@
 import { signal, Text, View } from "nsh";
 import { Connect, Pair } from "./connect";
 import { connection, isLocal, readLocalConnection, startService } from "./connection";
-import { followRemote, status } from "./remote";
-import { PcOff, Trial } from "./trial";
+import { PcOff, ServiceGone } from "./pc-off";
+import { Phone } from "./phone";
+import { downReason, followRemote, status } from "./remote";
 import { Button, closeSheetWhen, SheetHost, Toast } from "./ui";
 
 export function App() {
   return (
     <View
-      class="flex-1 bg-background"
-      style={{ paddingTop: "env(safe-area-inset-top)", paddingBottom: "env(safe-area-inset-bottom)" }}
+      class="flex-1 bg-background pt-[env(safe-area-inset-top)]"
     >
-      {isLocal ? <Local /> : <Phone />}
+      {isLocal ? <Local /> : <Paired />}
       <SheetHost />
       <Toast />
     </View>
   );
 }
 
-function Phone() {
+function Paired() {
   const isChangingAddress = signal(false);
   const changeAddress = () => isChangingAddress.set(true);
   const target = () => (isChangingAddress() ? null : connection());
@@ -81,20 +81,24 @@ function Remote(props: { onChangeAddress: () => void }) {
 
   return (
     <If when={status() !== "connecting"} else={<Connecting />}>
-      <If when={status() === "connected"} else={<PcOff onChangeAddress={props.onChangeAddress} />}>
-        <Trial onChangeAddress={props.onChangeAddress} />
+      <If when={status() === "connected"} else={<Unreachable onChangeAddress={props.onChangeAddress} />}>
+        <Phone onChangeAddress={props.onChangeAddress} />
       </If>
     </If>
   );
+}
+
+function Unreachable(props: { onChangeAddress: () => void }) {
+  return isLocal ? <ServiceGone /> : <PcOff reason={downReason()} onChangeAddress={props.onChangeAddress} />;
 }
 
 function Connecting() {
   return (
     <View role="status" class="gap-4 p-4">
       <Text class="font-semibold text-foreground">Connecting to the PC</Text>
-      <View class="h-48 rounded-2xl bg-card" />
-      <View class="h-16 rounded-2xl bg-card" />
-      <View class="h-16 rounded-2xl bg-card" />
+      <View class="h-64 animate-pulse rounded-(--radius) bg-key" />
+      <View class="h-16 animate-pulse rounded-(--radius) bg-key" />
+      <View class="h-16 animate-pulse rounded-(--radius) bg-key" />
     </View>
   );
 }

@@ -1,16 +1,22 @@
 import { Text, View } from "nsh";
 import { message } from "../messages";
+import { Icon } from "./icon";
 
 export function Toast() {
   return (
-    <View class="pointer-events-none absolute inset-x-4 bottom-0 mb-[calc(env(safe-area-inset-bottom)+24px)] items-center">
+    <View class="pointer-events-none absolute inset-x-4 top-0 mt-[calc(env(safe-area-inset-top)+76px)] items-center">
       <If when={message()}>
         {(message) => (
           <View
             role={message().isError ? "alert" : "status"}
-            class={`max-w-[480px] rounded-(--radius) border bg-card px-4 py-3 ${message().isError ? "border-error" : "border-line"}`}
+            class={`flex-row items-center gap-3 rounded-(--radius) px-4 py-3 ${message().isError ? "bg-signal" : "bg-foreground"}`}
           >
-            <Text class={message().isError ? "text-error" : "text-foreground"}>{message().text}</Text>
+            <If when={message().isError}>
+              <Icon name="error" size={24} color="ink" />
+            </If>
+            <Text class={`shrink text-sm font-semibold ${message().isError ? "text-ink" : "text-background"}`}>
+              {message().text}
+            </Text>
           </View>
         )}
       </If>

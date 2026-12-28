@@ -1,0 +1,43 @@
+import { changeVolume, mute } from "./commands";
+import { createHeldValue } from "./held-value";
+import type { Sound } from "./types";
+import { Fader, type IconName, Key } from "./ui";
+
+export function volumeIcon(volume: number): IconName {
+  if (volume === 0) {
+    return "volume-off";
+  }
+
+  return volume < 50 ? "volume-down" : "volume-up";
+}
+
+export function MuteKey(props: { sound: Sound }) {
+  const label = () => (props.sound.muted ? "Unmute" : "Mute");
+
+  return (
+    <Key
+      icon={props.sound.muted ? "volume-off" : volumeIcon(props.sound.volume)}
+      label={label()}
+      text={label()}
+      isStacked
+      isOn={props.sound.muted}
+      size={22}
+      class="w-16"
+      onPress={() => void mute(!props.sound.muted)}
+    />
+  );
+}
+
+/** Muting keeps the level, so the slider still shows it. */
+export function VolumeFader(props: { sound: Sound; hasKeys?: boolean }) {
+  const held = createHeldValue({ reported: () => props.sound.volume, send: changeVolume });
+
+  return (
+    <Fader
+      label={props.sound.muted ? "PC volume, muted" : "PC volume"}
+      held={held}
+      hasKeys={props.hasKeys}
+      isMuted={props.sound.muted}
+    />
+  );
+}

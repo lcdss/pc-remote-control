@@ -1,18 +1,20 @@
-import "virtual:uno.css";
-import React from "react";
-import ReactDOM from "react-dom/client";
+import "./styles/remote.css";
+import "./styles/phone.css";
+import "./styles/window.css";
+import { render } from "@solidjs/web";
 import { App } from "./components/app";
-import { Failure } from "./components/failure";
 import { loadLocalConnection } from "./connection";
-import { watchFailures } from "./failures";
-import "./global.css";
+import { watchFailures } from "./messages";
+import { applySavedTheme } from "./theme";
 
+applySavedTheme();
 watchFailures();
 await loadLocalConnection();
 
-ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
-  <React.StrictMode>
-    <App />
-    <Failure />
-  </React.StrictMode>,
-);
+const root = document.getElementById("root");
+
+if (!root) {
+  throw new Error("The page has no root element");
+}
+
+render(() => <App />, root);

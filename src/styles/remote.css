@@ -95,7 +95,8 @@
 }
 html,
 body,
-#root {
+#root,
+[data-shell] {
   height: 100%;
   margin: 0;
 }
@@ -926,6 +927,9 @@ body {
   justify-content: space-between;
   gap: 12px;
 }
+.sheet > [role="status"] {
+  position: absolute;
+}
 .sheet-actions {
   display: grid;
   gap: 8px;
@@ -1024,4 +1028,10 @@ body {
     animation: none !important;
     transition: none !important;
   }
+}
+.od-cover {
+  object-fit: cover;
+}
+.sheet .input {
+  scroll-margin-top: 48px;
 }

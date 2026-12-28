@@ -1,7 +1,9 @@
-import { useEffect, useState } from "react";
+import { createEffect, createSignal, createStore, reconcile } from "solid-js";
 import { openEvents } from "./api";
 import type { Connection } from "./connection";
-import type { Device, Monitor, PlayerInfo, Preset, Sound, SystemSchedule } from "./types";
+import { showMessage } from "./messages";
+import { dueAction, forgetSchedule, noticeSignOfLife, POWER, rememberSchedule } from "./power";
+import type { Device, Monitor, Notice, PlayerInfo, Preset, Sound, SystemAction, SystemSchedule } from "./types";
 
 const RECONNECT_DELAY = 3_000;
 const CONNECT_TIMEOUT = 5_000;
@@ -14,10 +16,10 @@ type RemoteEvent =
   | { type: "schedules"; data: SystemSchedule[] }
   | { type: "monitors"; data: Monitor[] }
   | { type: "presets"; data: Preset[] }
-  | { type: "devices"; data: Device[] };
+  | { type: "devices"; data: Device[] }
+  | { type: "notice"; data: Notice };
 
-export interface RemoteState {
-  status: "connecting" | "connected" | "unreachable";
+interface RemoteState {
   players: PlayerInfo[];
   sound: Sound | null;
   schedules: SystemSchedule[];
@@ -26,50 +28,116 @@ export interface RemoteState {
   devices: Device[];
 }
 
-const INITIAL_STATE: RemoteState = {
-  status: "connecting",
+type Status =
+  | { name: "connecting" }
+  | { name: "connected" }
+  /** With the action that was due, when the PC went down on schedule. */
+  | { name: "unreachable"; reason: SystemAction | null };
+
+/** What the PC last reported. Only the event stream writes to it. */
+const [remote, setRemote] = createStore<RemoteState>({
   players: [],
   sound: null,
   schedules: [],
   monitors: [],
   presets: [],
   devices: [],
-};
+});
+const [status, setStatus] = createSignal<Status>({ name: "connecting" });
+/** When the players' positions were read. */
+const [playersReadAt, setPlayersReadAt] = createSignal(0);
 
-/** Follows the server's state for as long as the component is mounted. */
-export function useRemoteState({ address, key }: Connection) {
-  const [state, setState] = useState(INITIAL_STATE);
+export { playersReadAt, remote, status };
 
-  useEffect(() => {
-    const controller = new AbortController();
-    const update = (changes: Partial<RemoteState>) => {
-      if (!controller.signal.aborted) {
-        setState((current) => ({ ...current, ...changes }));
-      }
-    };
+const NOTICE_REASON = { skipped: "was skipped", stopped: "was stopped", closed: "was closed" };
 
-    void follow(controller.signal, update);
-
-    return () => controller.abort();
-  }, [address, key]);
-
-  return state;
+function receive(event: RemoteEvent) {
+  switch (event.type) {
+    case "players":
+      setPlayersReadAt(Date.now());
+      setRemote((state) => {
+        reconcile(event.data, "name")(state.players);
+      });
+      break;
+    case "sound":
+      setRemote((state) => {
+        if (state.sound && event.data) {
+          reconcile(event.data, "name")(state.sound);
+        } else {
+          state.sound = event.data;
+        }
+      });
+      break;
+    case "schedules":
+      rememberSchedule(event.data[0]);
+      setRemote((state) => {
+        reconcile(event.data, "action")(state.schedules);
+      });
+      break;
+    case "notice": {
+      const { action, track, reason } = event.data;
+      showMessage(`${POWER[action].label} canceled: ${track} ${NOTICE_REASON[reason]}`);
+      break;
+    }
+    case "monitors":
+      setRemote((state) => {
+        reconcile(event.data, "id")(state.monitors);
+      });
+      break;
+    case "presets":
+      setRemote((state) => {
+        reconcile(event.data, "id")(state.presets);
+      });
+      break;
+    case "devices":
+      setRemote((state) => {
+        reconcile(event.data, "id")(state.devices);
+      });
+  }
 }
 
-async function follow(signal: AbortSignal, update: (changes: Partial<RemoteState>) => void) {
+/** Follows the PC's state for as long as the component is mounted. */
+export function followRemote(connection: () => Connection) {
+  createEffect(
+    () => [connection().address, connection().key],
+    () => {
+      const controller = new AbortController();
+      void follow(controller.signal);
+
+      return () => controller.abort();
+    },
+  );
+}
+
+async function follow(signal: AbortSignal) {
+  setStatus({ name: "connecting" });
+
   while (!signal.aborted) {
     try {
-      await readEvents(signal, ({ type, data }) => update({ status: "connected", [type]: data }));
+      await readLines(signal, (line) => {
+        noticeSignOfLife();
+        setStatus((current) => (current.name === "connected" ? current : { name: "connected" }));
+
+        if (line) {
+          receive(JSON.parse(line));
+        }
+      });
     } catch (err) {
       console.error(err);
     }
 
-    update({ status: "unreachable" });
+    if (signal.aborted) {
+      return;
+    }
+
+    setStatus((current) => (current.name === "unreachable" ? current : { name: "unreachable", reason: dueAction() }));
+    forgetSchedule();
     await new Promise((resolve) => setTimeout(resolve, RECONNECT_DELAY));
   }
 }
 
-async function readEvents(signal: AbortSignal, onEvent: (event: RemoteEvent) => void) {
+/** Blank lines only tell that the PC is still there. */
+async function readLines(signal: AbortSignal, onLine: (line: string) => void) {
   const controller = new AbortController();
   const abort = () => controller.abort();
   let timer = setTimeout(abort, CONNECT_TIMEOUT);
@@ -85,7 +153,7 @@ async function readEvents(signal: AbortSignal, onEvent: (event: RemoteEvent) => 
     while (reader) {
       const { done, value } = await reader.read();
 
-      if (done) {
+      if (done || signal.aborted) {
         return;
       }
 
@@ -94,10 +162,7 @@ async function readEvents(signal: AbortSignal, onEvent: (event: RemoteEvent) => 
 
       const lines = (pending + decoder.decode(value, { stream: true })).split("\n");
       pending = lines.pop() ?? "";
-
-      for (const line of lines.filter(Boolean)) {
-        onEvent(JSON.parse(line));
-      }
+      lines.forEach(onLine);
     }
   } finally {
     clearTimeout(timer);

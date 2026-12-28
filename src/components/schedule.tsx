@@ -1,95 +1,79 @@
-import { useState } from "react";
-import { cancelSystemAction, executeAfterTrack, executeSystemAction } from "../api";
-import type { PlayerInfo, SystemAction, SystemSchedule } from "../types";
-import { Button } from "./ui";
+import { Show } from "solid-js";
+import { cancelSystemAction } from "../api";
+import { remote } from "../events";
+import { showMessage } from "../messages";
+import { POWER, scheduledTime } from "../power";
+import { createNow } from "../primitives/create-now";
+import { createPosition } from "../primitives/create-position";
+import type { PlayerInfo, SystemSchedule } from "../types";
+import { clockTime, secondsLeft, secondsToTime } from "../utils";
+import { Icon } from "./ui";
 
-interface ScheduleProps {
-  schedules: SystemSchedule[];
-  players: PlayerInfo[];
+export async function cancelSchedule({ action }: SystemSchedule) {
+  await cancelSystemAction({ action });
+  showMessage(`${POWER[action].label} canceled`);
 }
 
-export function Schedule({ schedules, players }: ScheduleProps) {
-  if (schedules.length === 0) {
-    return <NewSchedule players={players} />;
-  }
+export function ScheduleText(props: { schedule: SystemSchedule }) {
+  const player = () => remote.players.find(({ name }) => name === props.schedule.player);
 
   return (
-    <div>
-      {schedules.map((schedule) => (
-        <div key={schedule.action} className="flex items-center justify-between">
-          <div>
-            System scheduled to <Highlight>{schedule.action}</Highlight>
-            {schedule.date && (
-              <>
-                {" "}
-                at <Highlight>{new Date(schedule.date).toLocaleString()}</Highlight>
-              </>
-            )}
-            {schedule.track && (
-              <>
-                {" "}
-                1 minute after <Highlight>{schedule.track}</Highlight> ends
-              </>
-            )}
-          </div>
-          <Button onClick={() => cancelSystemAction({ action: schedule.action })}>Cancel</Button>
-        </div>
-      ))}
-    </div>
+    <Show when={props.schedule.track} fallback={<ScheduleTime schedule={props.schedule} />}>
+      {(track) => (
+        <>
+          1 min after {track()} ends
+          <Show when={player()}>{(player) => <TimeLeft player={player()} />}</Show>
+        </>
+      )}
+    </Show>
   );
 }
 
-function Highlight({ children }: { children: string }) {
-  return <span className="font-bold text-rose-200">{children}</span>;
+function ScheduleTime(props: { schedule: SystemSchedule }) {
+  const now = createNow();
+  const text = () => {
+    const time = scheduledTime(props.schedule);
+
+    if (time === null) {
+      return "";
+    }
+
+    const minutes = Math.ceil((time - now()) / 60_000);
+
+    return `At ${clockTime(time)}, ${minutes <= 1 ? "in less than a minute" : `in ${minutes} min`}`;
+  };
+
+  return <>{text()}</>;
 }
 
-const AFTER_DELAY = "";
+function TimeLeft(props: { player: PlayerInfo }) {
+  const position = createPosition(() => props.player);
+  const text = () => {
+    const { status } = props.player;
 
-function NewSchedule({ players }: { players: PlayerInfo[] }) {
-  const [delay, setDelay] = useState(1);
-  const [chosen, setChosen] = useState(AFTER_DELAY);
-  const withEnd = players.filter(({ title, length, position }) => title && length && position !== undefined);
-  const player = withEnd.find(({ name }) => name === chosen);
+    return status === "playing" ? `${secondsToTime(secondsLeft(props.player, position()))} left` : status;
+  };
 
-  const execute = (action: SystemAction) =>
-    player ? executeAfterTrack({ action, player: player.name }) : executeSystemAction({ action, delay });
+  return <>, {text()}</>;
+}
 
+export function PendingSchedule() {
   return (
-    <div className="flex flex-col gap-2 p-2">
-      {withEnd.length > 0 && (
-        <select
-          className="w-full px-2 py-3"
-          aria-label="When"
-          value={player?.name ?? AFTER_DELAY}
-          onChange={(e) => setChosen(e.target.value)}
-        >
-          <option value={AFTER_DELAY}>After a delay</option>
-          {withEnd.map(({ name, title }) => (
-            <option key={name} value={name}>
-              When "{title}" ends
-            </option>
-          ))}
-        </select>
-      )}
-      {!player && (
-        <div>
-          <label htmlFor="delay">Delay (minutes):</label>
-          <input
-            id="delay"
-            className="ml-2 w-16 px-2 py-3"
-            type="number"
-            name="delay"
-            value={Number.isNaN(delay) ? "" : delay}
-            min={0}
-            onChange={(e) => setDelay(e.target.valueAsNumber)}
-          />
+    <Show when={remote.schedules[0]}>
+      {(schedule) => (
+        <div class="pending">
+          <Icon name={POWER[schedule().action].icon} />
+          <div>
+            <b>{POWER[schedule().action].label} scheduled</b>
+            <span class="small num">
+              <ScheduleText schedule={schedule()} />
+            </span>
+          </div>
+          <button type="button" class="btn btn-fit" onClick={() => cancelSchedule(schedule())}>
+            Cancel
+          </button>
         </div>
       )}
-      <div className="grid grid-cols-3 gap-1">
-        <Button onClick={() => execute("poweroff")}>Power off</Button>
-        <Button onClick={() => execute("reboot")}>Reboot</Button>
-        <Button onClick={() => execute("suspend")}>Suspend</Button>
-      </div>
-    </div>
+    </Show>
   );
 }

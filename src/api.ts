@@ -129,11 +129,16 @@ export function applyPreset(id: string) {
 
 interface ExecuteMediaPlayerActionInput {
   command: PlayerCommand;
-  id: string;
+  /** The player's unique name. */
+  name: string;
 }
 
-export function executeMediaPlayerAction({ command, id }: ExecuteMediaPlayerActionInput) {
-  return client().post(`media-players/${id}/${command.type}`, {
+export function loadCoverArt(name: string) {
+  return client().get(`media-players/${name}/art`).blob();
+}
+
+export function executeMediaPlayerAction({ command, name }: ExecuteMediaPlayerActionInput) {
+  return client().post(`media-players/${name}/${command.type}`, {
     json: isVolumeCommand(command) || isPositionCommand(command) || isPlaybackRateCommand(command) ? command.data : {},
   });
 }

@@ -1,83 +1,76 @@
-import { useState } from "react";
-import { lockPc } from "../api";
-import { type Connection, isLocal, useConnection } from "../connection";
-import { useRemoteState } from "../events";
-import { Access } from "./access";
+import { createSignal, Match, Show, Switch } from "solid-js";
+import { type Connection, connection, isLocal } from "../connection";
+import { followRemote, status } from "../events";
+import { sentDown } from "../power";
 import { Connect } from "./connect";
-import { Devices } from "./devices";
-import { MediaPlayers } from "./media-players";
-import { Monitors } from "./monitors";
+import { DevicesKey } from "./devices";
 import { Pair } from "./pair";
-import { Presets } from "./presets";
-import { Schedule } from "./schedule";
-import { SoundControl } from "./sound-control";
-import { Button } from "./ui";
-import { Unreachable } from "./unreachable";
+import { PcOff } from "./pc-off";
+import { Phone } from "./phone";
+import { SheetHost } from "./ui";
 
 export function App() {
-  const connection = useConnection();
-  const [changingAddress, setChangingAddress] = useState(false);
-  const onChangeAddress = () => setChangingAddress(true);
-
-  if (!connection || changingAddress) {
-    return <Connect connection={connection} onConnect={() => setChangingAddress(false)} />;
-  }
-
-  if (!connection.key) {
-    return <Pair address={connection.address} name={connection.name} onChangeAddress={onChangeAddress} />;
-  }
-
-  return <Remote key={connection.address} connection={connection} onChangeAddress={onChangeAddress} />;
-}
-
-interface RemoteProps {
-  connection: Connection;
-  onChangeAddress: () => void;
-}
-
-function Remote({ connection, onChangeAddress }: RemoteProps) {
-  const { status, players, sound, schedules, monitors, presets, devices } = useRemoteState(connection);
-
-  if (status === "connecting") {
-    return <div className="p-2 text-white">Waiting for server...</div>;
-  }
-
-  if (status === "unreachable") {
-    return <Unreachable connection={connection} onChangeAddress={onChangeAddress} />;
-  }
+  const [isChangingAddress, setChangingAddress] = createSignal(false);
+  const changeAddress = () => setChangingAddress(true);
 
   return (
-    <div className="p-2 text-white">
-      <h2 className="m-0 mb-2">System</h2>
-      <div className="border-light-700 mb-5 border-1 border-solid p-2">
-        <Schedule schedules={schedules} players={players} />
-        <div className="grid p-2">
-          <Button onClick={lockPc}>Lock</Button>
-        </div>
-        {sound && <SoundControl sound={sound} />}
-      </div>
-      {monitors.length > 0 && (
-        <>
-          <h2 className="m-0 mb-2">Monitors</h2>
-          <div className="border-light-700 mb-5 flex flex-col gap-2 border-1 border-solid p-2">
-            <Presets presets={presets} monitors={monitors} />
-            <Monitors monitors={monitors} />
-          </div>
-        </>
-      )}
-      <h2 className="m-0 mb-2">Media Players</h2>
-      <div className="border-light-700 border-1 border-solid p-2">
-        <MediaPlayers players={players} />
-      </div>
-      {isLocal && (
-        <>
-          <h2 className="mt-5 mb-2">Access</h2>
-          <div className="border-light-700 border-1 border-solid p-2">
-            <Access />
-            <Devices devices={devices} />
-          </div>
-        </>
-      )}
+    <div data-shell="phone">
+      <Show
+        when={!isChangingAddress() && connection()}
+        fallback={<Connect connection={connection()} onDone={() => setChangingAddress(false)} />}
+      >
+        {(connection) => (
+          <Show when={connection().key} fallback={<Pair connection={connection()} onChangeAddress={changeAddress} />}>
+            <Remote connection={connection()} onChangeAddress={changeAddress} />
+          </Show>
+        )}
+      </Show>
+      <SheetHost />
+    </div>
+  );
+}
+
+function Remote(props: { connection: Connection; onChangeAddress: () => void }) {
+  followRemote(() => props.connection);
+
+  const lostTo = () => {
+    const current = status();
+
+    return current.name === "unreachable" ? current.reason : null;
+  };
+  const isDown = () => sentDown() !== null || status().name === "unreachable";
+
+  return (
+    <Switch
+      fallback={
+        <Phone
+          connection={props.connection}
+          onChangeAddress={props.onChangeAddress}
+          extra={<Show when={isLocal}>{<DevicesKey />}</Show>}
+        />
+      }
+    >
+      <Match when={isDown()}>
+        <PcOff
+          connection={props.connection}
+          reason={sentDown()?.action ?? lostTo()}
+          onChangeAddress={props.onChangeAddress}
+        />
+      </Match>
+      <Match when={status().name === "connecting"}>
+        <Connecting />
+      </Match>
+    </Switch>
+  );
+}
+
+function Connecting() {
+  return (
+    <div class="loading" role="status">
+      <h1 class="section-title">Connecting to the PC</h1>
+      <div class="bone bone-tall" />
+      <div class="bone" />
+      <div class="bone" />
     </div>
   );
 }

@@ -1,6 +1,16 @@
 use tauri::AppHandle;
+use tokio::sync::Mutex;
 
 use super::{command::run, error::ApiError};
+
+/// Parallel ddcutil calls fail on the locked I2C bus.
+static DDCUTIL: Mutex<()> = Mutex::const_new(());
+
+async fn ddcutil(tauri: &AppHandle, args: &[&str]) -> Result<String, ApiError> {
+  let _guard = DDCUTIL.lock().await;
+
+  run(tauri, "ddcutil", args).await
+}
 
 #[derive(Debug, PartialEq)]
 pub struct Monitor {
@@ -15,14 +25,14 @@ impl Monitor {
     code: &str,
     value: &str,
   ) -> Result<(), ApiError> {
-    run(tauri, "ddcutil", &["-b", &self.bus.to_string(), "setvcp", code, value]).await?;
+    ddcutil(tauri, &["-b", &self.bus.to_string(), "setvcp", code, value]).await?;
 
     Ok(())
   }
 }
 
 pub async fn detect_monitors(tauri: &AppHandle) -> Result<Vec<Monitor>, ApiError> {
-  let output = run(tauri, "ddcutil", &["detect", "--brief"]).await?;
+  let output = ddcutil(tauri, &["detect", "--brief"]).await?;
 
   parse_monitors(&output)
     .ok_or_else(|| ApiError::Internal("Could not parse ddcutil detect output".into()))
@@ -30,7 +40,7 @@ pub async fn detect_monitors(tauri: &AppHandle) -> Result<Vec<Monitor>, ApiError
 
 /// Reads the first monitor, since every monitor is set to the same brightness.
 pub async fn read_brightness(tauri: &AppHandle) -> Result<u8, ApiError> {
-  let output = run(tauri, "ddcutil", &["getvcp", "10", "--brief"]).await?;
+  let output = ddcutil(tauri, &["getvcp", "10", "--brief"]).await?;
 
   parse_brightness(&output)
     .ok_or_else(|| ApiError::Internal(format!("Unexpected ddcutil getvcp output: {output}")))

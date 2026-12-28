@@ -10,7 +10,10 @@ use tokio::{
   sync::watch,
   time::{sleep, timeout},
 };
-use zbus::{Connection, OwnedFd, OwnedVariant, Variant, interface, object_server::SignalEmitter};
+use zbus::{
+  Connection, OwnedFd, OwnedObjectPath, OwnedVariant, Variant, interface,
+  object_server::SignalEmitter,
+};
 
 use crate::{
   ThisPc,
@@ -23,6 +26,7 @@ use crate::{
 /// Longer than the time between two looks at the system.
 const PATIENCE: Duration = Duration::from_secs(8);
 const PATH: &str = "/org/freedesktop/login1";
+const ONLY_SESSION: &str = "/org/freedesktop/login1/session/_34";
 /// What logind reports after waking up.
 const NOTHING: (&str, u64) = ("suspend", 0);
 
@@ -31,6 +35,8 @@ struct System {
   calls: Vec<String>,
   scheduled: Option<(String, u64)>,
   is_sleeping: bool,
+  /// What kind of session the user has.
+  session: Option<&'static str>,
   /// The other end of every hold.
   holds: Vec<UnixStream>,
 }
@@ -122,6 +128,29 @@ impl Logind {
   }
 }
 
+struct User(Logind);
+
+#[interface(name = "org.freedesktop.login1.User")]
+impl User {
+  #[zbus(property)]
+  fn display(&self) -> (String, OwnedObjectPath) {
+    let session = self.0.0.lock().unwrap().session;
+    let (id, path) = if session.is_some() { ("4", ONLY_SESSION) } else { ("", "/") };
+
+    (id.into(), path.try_into().unwrap())
+  }
+}
+
+struct Session(Logind);
+
+#[interface(name = "org.freedesktop.login1.Session")]
+impl Session {
+  #[zbus(property, name = "Type")]
+  fn kind(&self) -> &str {
+    self.0.0.lock().unwrap().session.unwrap_or_default()
+  }
+}
+
 struct TestSystem {
   /// The players of the user's session are on the same one.
   bus: Bus,
@@ -137,6 +166,8 @@ async fn test_system() -> TestSystem {
     .name("org.freedesktop.login1")
     .name(PRETEND_MARK)
     .serve_at(PATH, logind.clone())
+    .serve_at("/org/freedesktop/login1/user/self", User(logind.clone()))
+    .serve_at(ONLY_SESSION, Session(logind.clone()))
     .build()
     .await
     .unwrap();
@@ -264,4 +295,22 @@ async fn another_suspend_cancels_the_one_that_waits() {
   wait_for(&state.going_down, Option::is_some).await;
 
   wait_for(&state.schedules, Vec::is_empty).await;
+}
+
+#[tokio::test]
+async fn only_a_desktop_counts_as_a_session() {
+  let system = test_system().await;
+  let (pc, state) = start(&system).await;
+  let log_in = |session| {
+    system.logind.0.lock().unwrap().session = session;
+    pc.refresh();
+  };
+  assert!(!*state.has_session.borrow());
+
+  log_in(Some("wayland"));
+  wait_for(&state.has_session, |has_session| *has_session).await;
+
+  // As over SSH, once the desktop is gone
+  log_in(Some("tty"));
+  wait_for(&state.has_session, |has_session| !has_session).await;
 }

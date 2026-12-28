@@ -28,7 +28,7 @@ use crate::{
   devices::{Devices, clean_name},
   error::Error,
   lanes::Lanes,
-  network::{WakeTarget, pc_name, wake_target},
+  network::{Wake, WakeTarget, pc_name, wake},
   pc::Pc,
   requests::Lane,
   settings::{Preset, PresetContent, Settings},
@@ -224,10 +224,14 @@ async fn pair(
     .redeem(&payload.code, Instant::now())
     .ok_or_else(|| Error::BadRequest("Wrong or expired code".into()))?;
 
-  let wake = wake_target()
-    .await
-    .inspect_err(|err| eprintln!("This device won't be able to turn the PC on: {err}"))
-    .ok();
+  let wake = match wake().await {
+    Ok(Wake::By(target)) => Some(target),
+    Ok(Wake::Off(_)) => None,
+    Err(err) => {
+      eprintln!("This device won't be able to turn the PC on: {err}");
+      None
+    }
+  };
 
   Ok(Json(PairResponse { key, wake }))
 }

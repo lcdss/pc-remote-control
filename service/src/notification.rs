@@ -1,15 +1,18 @@
 use std::{
   collections::HashMap,
+  future::pending,
   sync::Arc,
   time::{Duration, Instant},
 };
 
-use tokio::time::timeout;
+use tokio::time::sleep;
 use zbus::{Connection, Variant, connection::Builder, proxy};
 
 use crate::{auth::ShownCode, server::Server};
 
 const CALL_TIMEOUT: Duration = Duration::from_secs(5);
+/// A desktop that just started takes a while to show notifications.
+const RETRY_DELAY: Duration = Duration::from_secs(3);
 /// Shows over full-screen apps, and stays until it's closed.
 const CRITICAL: u8 = 2;
 
@@ -44,28 +47,44 @@ pub async fn show_codes(
 ) -> zbus::Result<()> {
   let connection = session.method_timeout(CALL_TIMEOUT).build().await?;
   let mut pairing = server.auth.subscribe_pairing();
+  let mut has_session = server.state.has_session.subscribe();
   let mut shown = None;
 
   loop {
     let code = pairing.borrow_and_update().as_ref().map(|code| code.shown(Instant::now()));
+    let can_show = *has_session.borrow_and_update();
     // A code asked for on the PC is already on its screen
-    let requested = code.filter(|code| code.expires_in > 0 && code.from.is_some());
-    let expiry = requested.as_ref().map(|code| Duration::from_millis(code.expires_in));
+    let requested = code.filter(|code| can_show && code.expires_in > 0 && code.from.is_some());
+    let mut next_look = requested.as_ref().map(|code| Duration::from_millis(code.expires_in));
+
+    if !can_show {
+      // It went away with the desktop
+      shown = None;
+    }
 
     match update(&connection, app_id, shown, requested).await {
       Ok(id) => shown = id,
-      Err(err) => eprintln!("Failed to update the notification with the code: {err}"),
+      Err(err) => {
+        eprintln!("Failed to update the notification with the code: {err}");
+        next_look = next_look.map(|expiry| expiry.min(RETRY_DELAY));
+      }
     }
 
-    let change = pairing.changed();
-    let changed = match expiry {
-      // Either way there is something to update
-      Some(expiry) => timeout(expiry, change).await.unwrap_or(Ok(())),
-      None => change.await,
+    let look = async {
+      match next_look {
+        Some(delay) => sleep(delay).await,
+        None => pending().await,
+      }
     };
 
-    if changed.is_err() {
-      return Ok(());
+    tokio::select! {
+      changed = pairing.changed() => {
+        if changed.is_err() {
+          return Ok(());
+        }
+      }
+      Ok(()) = has_session.changed() => {}
+      () = look => {}
     }
   }
 }

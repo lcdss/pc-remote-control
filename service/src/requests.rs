@@ -7,7 +7,7 @@ use tokio::sync::oneshot;
 
 use crate::{
   error::Error,
-  network::{lan_address, pc_name},
+  network::{Wake, lan_address, pc_name, wake},
   pc::{Action, PlayerCommand, PowerCommand},
   server::Server,
   settings::{PresetContent, SoundChange},
@@ -55,7 +55,10 @@ enum Request {
   CancelPower,
   /// Changes how the PC lists the device that asks.
   Rename(String),
-  /// Only for the window on the PC itself, like the ones below. Gives its name and address.
+  /// Gives what the device needs to turn this PC on, or nothing when that's off on the PC.
+  Wake,
+  /// Only for the window on the PC itself, like the ones below. Gives its name, its address, and the
+  /// network adapter that keeps devices from turning it on.
   ThisPc,
   StartPairing,
   ResetAccess,
@@ -154,12 +157,16 @@ impl Request {
       Self::RemovePreset(id) => return done(server.remove_preset(&id)),
       Self::ApplyPreset(id) => return apply_preset(server, &id),
       Self::Rename(name) => return done(server.devices.rename(sender.id, &name)),
-      Self::ThisPc => {
+      Self::Wake => {
         return async {
-          Ok(Some(json!({ "name": pc_name()?, "address": lan_address().await.ok() })))
+          Ok(match wake().await? {
+            Wake::By(target) => Some(json!(target)),
+            Wake::Off(_) => None,
+          })
         }
         .boxed();
       }
+      Self::ThisPc => return describe_this_pc().boxed(),
       Self::StartPairing => {
         let started = server.auth.start_pairing(std::time::Instant::now());
         return done(started.map_err(Error::from));
@@ -173,6 +180,20 @@ impl Request {
     let result = queue(server, action);
     async { result.await.map(|()| None) }.boxed()
   }
+}
+
+async fn describe_this_pc() -> Outcome {
+  let blocked_adapter = match wake().await {
+    Ok(Wake::Off(adapter)) => Some(adapter),
+    // Without a network there is no address either
+    Ok(Wake::By(_)) | Err(_) => None,
+  };
+
+  Ok(Some(json!({
+    "name": pc_name()?,
+    "address": lan_address().await.ok(),
+    "adapterWithoutWake": blocked_adapter,
+  })))
 }
 
 /// The action is in its lane once this returns.

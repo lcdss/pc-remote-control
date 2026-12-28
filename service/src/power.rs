@@ -10,8 +10,8 @@ use tokio::{
   time::{sleep, timeout},
 };
 use zbus::{
-  Connection, MatchRule, MessageStream, OwnedFd, connection::Builder, message::Type,
-  zvariant::DynamicType,
+  Connection, MatchRule, MessageStream, OwnedFd, OwnedObjectPath, connection::Builder,
+  message::Type, zvariant::DynamicType,
 };
 
 use crate::{
@@ -26,6 +26,12 @@ const PATH: &str = "/org/freedesktop/login1";
 const MANAGER: &str = "org.freedesktop.login1.Manager";
 /// The user's graphical session, wherever this program runs.
 const SESSION_PATH: &str = "/org/freedesktop/login1/session/auto";
+const SESSION: &str = "org.freedesktop.login1.Session";
+/// The user this program runs as.
+const USER_PATH: &str = "/org/freedesktop/login1/user/self";
+const USER: &str = "org.freedesktop.login1.User";
+/// Holds every user.
+const USERS_PATH: &str = "/org/freedesktop/login1/user";
 /// Owned only on a bus made for tests.
 pub const PRETEND_MARK: &str = "dev.lcss.PretendSystem";
 
@@ -79,6 +85,8 @@ impl Power {
       suspend: Mutex::default(),
       after_track: Mutex::default(),
     });
+    // Before any device connects, so none takes a login screen for a desktop
+    power.update_session().await;
     tokio::spawn(power.clone().follow());
 
     Ok(power)
@@ -99,11 +107,15 @@ impl Power {
   }
 
   async fn listen(&self) -> Result<(), Error> {
-    let signal = || MatchRule::builder().msg_type(Type::Signal).sender(LOGIND).path(PATH);
+    let any_signal = || MatchRule::builder().msg_type(Type::Signal).sender(LOGIND);
+    let signal = || any_signal().path(PATH);
     let rules = [
       signal().interface(MANAGER).member("PrepareForSleep").build()?,
       signal().interface(MANAGER).member("PrepareForShutdown").build()?,
+      signal().interface(MANAGER).member("SessionNew").build()?,
+      signal().interface(MANAGER).member("SessionRemoved").build()?,
       signal().member("PropertiesChanged").build()?,
+      any_signal().path_namespace(USERS_PATH).member("PropertiesChanged").build()?,
     ];
     let mut streams = Vec::new();
 
@@ -114,6 +126,8 @@ impl Power {
     let mut signals = select_all(streams);
 
     loop {
+      self.update_session().await;
+
       if let Err(err) = self.update().await {
         eprintln!("Failed to read the system's state: {err}");
       }
@@ -129,6 +143,32 @@ impl Power {
 
       while signals.next().now_or_never().flatten().is_some() {}
     }
+  }
+
+  async fn update_session(&self) {
+    match self.has_session().await {
+      Ok(has_session) => publish(&self.state.has_session, has_session),
+      Err(err) => eprintln!("Failed to read the user's session: {err}"),
+    }
+  }
+
+  async fn has_session(&self) -> Result<bool, Error> {
+    let user = self.properties(USER_PATH, USER).await?;
+    // The one logind takes as the user's main session, which can be a text one
+    let session = user.get::<(String, OwnedObjectPath)>("Display").filter(|(id, _)| !id.is_empty());
+
+    let Some((_, path)) = session else {
+      return Ok(false);
+    };
+    let kind = self.properties(path.as_str(), SESSION).await?.get::<String>("Type");
+
+    Ok(kind.is_some_and(|kind| ["wayland", "x11", "mir"].contains(&&*kind)))
+  }
+
+  async fn properties(&self, path: &str, interface: &str) -> Result<Properties, Error> {
+    let reply = self.call(path, "org.freedesktop.DBus.Properties", "GetAll", &interface).await?;
+
+    Ok(Properties::new(reply.body().deserialize()?))
   }
 
   /// Always asks again, because a remembered answer could keep the PC closed to its devices.
@@ -173,8 +213,7 @@ impl Power {
   }
 
   async fn read(&self) -> Result<Status, Error> {
-    let reply = self.call(PATH, "org.freedesktop.DBus.Properties", "GetAll", &MANAGER).await?;
-    let properties = Properties::new(reply.body().deserialize()?);
+    let properties = self.properties(PATH, MANAGER).await?;
     let is_sleeping = properties.flag("PreparingForSleep");
     let shutdown = properties.group("PreparingForShutdownWithMetadata");
     let kind = shutdown.get::<String>("type").unwrap_or_default();
@@ -221,7 +260,7 @@ impl Power {
   }
 
   pub async fn lock(&self) -> Result<(), Error> {
-    self.call(SESSION_PATH, "org.freedesktop.login1.Session", "Lock", &()).await?;
+    self.call(SESSION_PATH, SESSION, "Lock", &()).await?;
 
     Ok(())
   }

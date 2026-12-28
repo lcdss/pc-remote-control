@@ -33,6 +33,8 @@ enum Control {
   Notice(Notice),
   Refuse(bool),
   GoingDown(PowerAction),
+  /// Logs the user in or out.
+  Session(bool),
   /// In milliseconds.
   Delay(u64),
   /// Cuts every connection without a word.
@@ -106,6 +108,7 @@ impl Controlled {
         let _ = state.notices.send(notice);
       }
       Control::GoingDown(action) => publish(&state.going_down, Some(action)),
+      Control::Session(has_session) => publish(&state.has_session, has_session),
       Control::Refuse(refuses) => self.pc.refuse(refuses),
       Control::Delay(milliseconds) => self.pc.delay(Duration::from_millis(milliseconds)),
       Control::Drop => self.disconnect(),

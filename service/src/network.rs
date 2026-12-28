@@ -1,4 +1,4 @@
-use std::{fs, io};
+use std::{fs, io, path::Path};
 
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
@@ -38,8 +38,19 @@ pub async fn lan_address() -> Result<String, Error> {
   Ok(default_route().await?.prefsrc)
 }
 
-pub async fn wake_target() -> Result<WakeTarget, Error> {
+pub enum Wake {
+  By(WakeTarget),
+  /// Wake on LAN is off for this network adapter.
+  Off(String),
+}
+
+pub async fn wake() -> Result<Wake, Error> {
   let route = default_route().await?;
+
+  if is_wake_off(&route.dev) {
+    return Ok(Wake::Off(route.dev));
+  }
+
   let interface: Interface = first(&["-j", "addr", "show", "dev", &route.dev]).await?;
   let broadcast = interface
     .addr_info
@@ -47,7 +58,15 @@ pub async fn wake_target() -> Result<WakeTarget, Error> {
     .find_map(|address| address.broadcast)
     .ok_or_else(|| Error::Internal(format!("{} has no broadcast address", route.dev)))?;
 
-  Ok(WakeTarget { mac: interface.address, broadcast })
+  Ok(Wake::By(WakeTarget { mac: interface.address, broadcast }))
+}
+
+/// Asking for the setting itself takes administrator rights, but the kernel shows whether the
+/// adapter can wake the PC. Virtual adapters don't say.
+fn is_wake_off(adapter: &str) -> bool {
+  let setting = Path::new("/sys/class/net").join(adapter).join("device/power/wakeup");
+
+  fs::read_to_string(setting).is_ok_and(|state| state.trim() == "disabled")
 }
 
 async fn default_route() -> Result<Route, Error> {

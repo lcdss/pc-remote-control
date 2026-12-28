@@ -165,6 +165,8 @@ pub enum Event<'a> {
   Monitors(&'a [Monitor]),
   Presets(&'a [Preset]),
   Devices(&'a [Device]),
+  /// Whether someone is logged in to the desktop. Without it there is nothing to control.
+  Session(bool),
   /// The code to type on a new device. Only the window on the PC itself gets it.
   Pairing(Option<ShownCode>),
   /// The last thing a device hears before its connection closes.
@@ -196,6 +198,8 @@ pub struct State {
   pub monitors: watch::Sender<Vec<Monitor>>,
   /// What takes the PC down right now.
   pub going_down: watch::Sender<Option<PowerAction>>,
+  /// Whether the user has a graphical session.
+  pub has_session: watch::Sender<bool>,
   /// Unlike the state, a notice only reaches the devices connected at that moment.
   pub notices: broadcast::Sender<Notice>,
 }
@@ -208,6 +212,8 @@ impl Default for State {
       schedules: watch::Sender::default(),
       monitors: watch::Sender::default(),
       going_down: watch::Sender::default(),
+      // Until logind says otherwise, as when it can't be asked
+      has_session: watch::Sender::new(true),
       notices: broadcast::Sender::new(NOTICE_BACKLOG),
     }
   }

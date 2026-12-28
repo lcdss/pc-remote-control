@@ -79,6 +79,7 @@ pub async fn connect(
 
 /// The state a device hasn't received yet.
 struct Updates {
+  session: watch::Receiver<bool>,
   players: watch::Receiver<Vec<Player>>,
   sound: watch::Receiver<Option<Sound>>,
   schedules: watch::Receiver<Vec<Schedule>>,
@@ -94,6 +95,7 @@ impl Updates {
   /// Starts with everything pending, so the device gets the full state first.
   fn new(server: &Server, is_window: bool) -> Self {
     let mut updates = Self {
+      session: server.state.has_session.subscribe(),
       players: server.state.players.subscribe(),
       sound: server.state.sound.subscribe(),
       schedules: server.state.schedules.subscribe(),
@@ -104,6 +106,7 @@ impl Updates {
       pairing: is_window.then(|| server.auth.subscribe_pairing()),
     };
 
+    updates.session.mark_changed();
     updates.players.mark_changed();
     updates.sound.mark_changed();
     updates.schedules.mark_changed();
@@ -119,6 +122,7 @@ impl Updates {
   async fn wait(&mut self) {
     // changed() marks the value as seen, so each branch marks it again
     tokio::select! {
+      Ok(()) = self.session.changed() => self.session.mark_changed(),
       Ok(()) = self.players.changed() => self.players.mark_changed(),
       Ok(()) = self.sound.changed() => self.sound.mark_changed(),
       Ok(()) = self.schedules.changed() => self.schedules.mark_changed(),
@@ -133,6 +137,10 @@ impl Updates {
   fn take(&mut self, server: &Server) -> Vec<Message> {
     let mut messages = Vec::new();
 
+    // First, so a device never opens the remote for a moment without a session
+    if self.session.has_changed().is_ok_and(|changed| changed) {
+      messages.push(message(&Event::Session(*self.session.borrow_and_update())));
+    }
     if self.players.has_changed().is_ok_and(|changed| changed) {
       messages.push(message(&Event::Players(&self.players.borrow_and_update())));
     }

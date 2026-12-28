@@ -30,6 +30,8 @@ const SIGNAL_BURST: Duration = Duration::from_millis(50);
 /// Catches the monitors' own buttons, and plugged or unplugged ones.
 const MONITOR_RESYNC_INTERVAL: Duration = Duration::from_secs(30);
 const RETRY_DELAY: Duration = Duration::from_secs(3);
+/// A new session gets its monitors and sound a while after it starts.
+const SESSION_REFRESHES: u8 = 5;
 
 /// The PC the service runs on.
 pub struct ThisPc {
@@ -67,12 +69,35 @@ impl ThisPc {
       refresh_sound: Notify::new(),
       power,
     });
+    tokio::spawn(pc.clone().follow_session());
     tokio::spawn(pc.clone().follow_players());
     tokio::spawn(pc.clone().listen_to_sound());
     tokio::spawn(pc.clone().follow_sound());
     tokio::spawn(pc.clone().follow_monitors());
 
     Ok(pc)
+  }
+
+  fn has_session(&self) -> bool {
+    *self.state.has_session.borrow()
+  }
+
+  async fn wait_for_session(&self, wanted: bool) {
+    // The state lives as long as this
+    let _ = self.state.has_session.subscribe().wait_for(|has_session| *has_session == wanted).await;
+  }
+
+  async fn follow_session(self: Arc<Self>) {
+    loop {
+      self.wait_for_session(true).await;
+
+      for _ in 0..SESSION_REFRESHES {
+        self.refresh();
+        sleep(RETRY_DELAY).await;
+      }
+
+      self.wait_for_session(false).await;
+    }
   }
 
   async fn follow_players(self: Arc<Self>) {
@@ -136,8 +161,16 @@ impl ThisPc {
 
   async fn listen_to_sound(self: Arc<Self>) {
     loop {
-      if let Err(err) = sound::follow(|| self.refresh_sound.notify_one()).await {
-        eprintln!("Lost the sound events: {err}");
+      // pactl would start the sound server for the login screen
+      self.wait_for_session(true).await;
+
+      tokio::select! {
+        result = sound::follow(|| self.refresh_sound.notify_one()) => {
+          if let Err(err) = result {
+            eprintln!("Lost the sound events: {err}");
+          }
+        }
+        () = self.wait_for_session(false) => {}
       }
 
       sleep(RETRY_DELAY).await;
@@ -148,7 +181,8 @@ impl ThisPc {
     loop {
       self.refresh_sound.notified().await;
 
-      if self.state.sound.receiver_count() > 0
+      if self.has_session()
+        && self.state.sound.receiver_count() > 0
         && let Err(err) = self.read_sound().await
       {
         eprintln!("Failed to read the sound: {err}");
@@ -164,7 +198,9 @@ impl ThisPc {
 
   async fn follow_monitors(self: Arc<Self>) {
     loop {
-      if self.state.monitors.receiver_count() > 0
+      // Only a session gives access to them
+      if self.has_session()
+        && self.state.monitors.receiver_count() > 0
         && let Err(err) = self.read_monitors().await
       {
         eprintln!("Failed to read the monitors: {err}");

@@ -46,6 +46,7 @@ impl PretendPc {
     publish(&self.state.monitors, monitors());
     publish(&self.state.schedules, Vec::new());
     publish(&self.state.going_down, None);
+    publish(&self.state.has_session, true);
   }
 
   pub fn refuse(&self, refuses: bool) {

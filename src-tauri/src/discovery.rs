@@ -1,6 +1,6 @@
 use std::{
   io,
-  net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket},
+  net::{Ipv4Addr, SocketAddr, UdpSocket},
   time::{Duration, Instant},
 };
 
@@ -101,7 +101,7 @@ fn answer_next(socket: &UdpSocket, key: &str) -> io::Result<()> {
 
 /// This PC's address on the network it shares with the device.
 #[cfg(target_os = "linux")]
-fn address_facing(device: SocketAddr) -> io::Result<IpAddr> {
+fn address_facing(device: SocketAddr) -> io::Result<std::net::IpAddr> {
   let socket = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0))?;
   // Sends nothing, only picks the route
   socket.connect(device)?;

@@ -1,16 +1,6 @@
 use tauri::AppHandle;
-use tokio::sync::Mutex;
 
-use super::{command::run, error::ApiError};
-
-/// Parallel ddcutil calls fail on the locked I2C bus.
-static DDCUTIL: Mutex<()> = Mutex::const_new(());
-
-async fn ddcutil(tauri: &AppHandle, args: &[&str]) -> Result<String, ApiError> {
-  let _guard = DDCUTIL.lock().await;
-
-  run(tauri, "ddcutil", args).await
-}
+use super::{error::ApiError, monitors::ddcutil};
 
 #[derive(Debug, PartialEq)]
 pub struct Monitor {

@@ -1,4 +1,11 @@
-use std::{sync::Arc, thread, time::Duration};
+use std::{
+  sync::{
+    atomic::{AtomicU64, Ordering},
+    Arc,
+  },
+  thread,
+  time::Duration,
+};
 
 use dbus::blocking::Connection;
 use serde::Serialize;
@@ -12,9 +19,12 @@ use super::{
     media_player::{read_players, Player},
     system::{read_schedules, read_volume, SystemSchedule},
   },
+  monitors::{Monitor, MonitorChange, Monitors},
 };
 
 const RESYNC_INTERVAL: Duration = Duration::from_secs(5);
+/// Catches the monitor's own buttons and plugged or unplugged screens.
+const MONITOR_RESYNC_INTERVAL: Duration = Duration::from_secs(30);
 const RETRY_DELAY: Duration = Duration::from_secs(3);
 /// Players send several signals for a single change.
 const SIGNAL_BURST: Duration = Duration::from_millis(50);
@@ -34,6 +44,7 @@ pub enum Event<'a> {
   Players(&'a [Player]),
   Volume(Option<u8>),
   Schedules(&'a [SystemSchedule]),
+  Monitors(&'a [Monitor]),
 }
 
 /// The state every connected client sees. Publishing an equal value notifies nobody.
@@ -42,26 +53,37 @@ pub struct Live {
   pub players: watch::Sender<Vec<Player>>,
   pub volume: watch::Sender<Option<u8>>,
   pub schedules: watch::Sender<Vec<SystemSchedule>>,
+  pub monitors: watch::Sender<Vec<Monitor>>,
+  displays: Monitors,
+  monitor_changes: AtomicU64,
 }
 
 impl Live {
   pub fn start(tauri: AppHandle) -> Arc<Self> {
     let live = Arc::new(Self {
+      displays: Monitors::new(tauri.clone()),
       tauri,
       players: watch::Sender::default(),
       volume: watch::Sender::default(),
       schedules: watch::Sender::default(),
+      monitors: watch::Sender::default(),
+      monitor_changes: AtomicU64::default(),
     });
 
     let players = live.clone();
     thread::spawn(move || players.watch_players());
     tokio::spawn(live.clone().watch_volume());
     tokio::spawn(live.clone().resync_schedules());
+    tokio::spawn(live.clone().resync_monitors());
 
     live
   }
 
   pub async fn refresh_all(self: &Arc<Self>) {
+    let live = self.clone();
+    // Takes over a second, so the client gets the last known monitors first
+    tokio::spawn(async move { live.refresh_monitors().await });
+
     let live = self.clone();
     let players = tokio::task::spawn_blocking(move || live.refresh_players());
 
@@ -70,6 +92,34 @@ impl Live {
 
   pub async fn refresh_schedules(&self) {
     publish(&self.schedules, read_schedules(&self.tauri).await);
+  }
+
+  pub async fn change_monitor(&self, id: &str, change: &MonitorChange) -> Result<(), ApiError> {
+    let result = self.displays.apply(id, change).await;
+    self.monitor_changes.fetch_add(1, Ordering::Relaxed);
+    result?;
+
+    self.monitors.send_if_modified(|monitors| {
+      let Some(monitor) = monitors.iter_mut().find(|monitor| monitor.id() == id) else {
+        return false;
+      };
+      let before = monitor.clone();
+      monitor.update(change);
+      *monitor != before
+    });
+
+    Ok(())
+  }
+
+  async fn refresh_monitors(&self) {
+    let changes = self.monitor_changes.load(Ordering::Relaxed);
+    let last_known = self.monitors.borrow().clone();
+    let monitors = self.displays.read_all(&last_known).await;
+    let is_outdated = self.monitor_changes.load(Ordering::Relaxed) != changes;
+
+    if !is_outdated {
+      publish(&self.monitors, monitors);
+    }
   }
 
   async fn refresh_volume(&self) {
@@ -141,6 +191,16 @@ impl Live {
     }
 
     Err(ApiError::Internal("pactl subscribe exited".into()))
+  }
+
+  async fn resync_monitors(self: Arc<Self>) {
+    loop {
+      tokio::time::sleep(MONITOR_RESYNC_INTERVAL).await;
+
+      if self.has_clients() {
+        self.refresh_monitors().await;
+      }
+    }
   }
 
   async fn resync_schedules(self: Arc<Self>) {

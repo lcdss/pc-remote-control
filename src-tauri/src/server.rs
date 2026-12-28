@@ -4,6 +4,7 @@ mod display;
 mod error;
 mod handlers;
 mod live;
+mod monitors;
 pub mod network;
 
 use std::{io::Result, sync::Arc};
@@ -72,6 +73,7 @@ fn routes(config: &mut ServiceConfig) {
     .route("/", web::get().to(HttpResponse::Ok))
     .service(handlers::pairing::pair)
     .service(web::scope("/events").wrap(from_fn(require_key)).service(handlers::events::events))
+    .service(web::scope("/monitors").wrap(from_fn(require_key)).service(handlers::monitors::change))
     .service(
       web::scope("/system")
         .wrap(from_fn(require_key))

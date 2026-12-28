@@ -7,6 +7,7 @@ mod error;
 mod lanes;
 mod monitors;
 mod network;
+pub mod notification;
 pub mod pc;
 mod players;
 mod power;
@@ -26,6 +27,8 @@ pub use server::Server;
 pub use settings::SoundChange;
 pub use this_pc::ThisPc;
 
+#[cfg(test)]
+mod notification_tests;
 #[cfg(test)]
 mod player_tests;
 #[cfg(test)]

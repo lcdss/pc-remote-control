@@ -5,7 +5,7 @@ mod window;
 use std::{env, io, net::Ipv4Addr, sync::Arc};
 
 use link::Variant;
-use service::{Server, ThisPc, state::State};
+use service::{Server, ThisPc, notification, state::State};
 use zbus::connection::Builder;
 
 /// Usage: pc-remote-service run|install <app id>
@@ -30,6 +30,13 @@ async fn run(variant: &'static Variant) -> io::Result<()> {
     .await
     .map_err(io::Error::other)?;
   let server = Server::new(&config_dir, state, pc)?;
+
+  let codes = server.clone();
+  tokio::spawn(async move {
+    if let Err(err) = notification::show_codes(variant.id, codes, Builder::session()).await {
+      eprintln!("Pairing codes only show in the window: {err}");
+    }
+  });
 
   // Waits for the desktop, so devices don't wait for it
   tokio::spawn(tray::show(variant, server.clone()));

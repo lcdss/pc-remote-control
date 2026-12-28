@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { lockPc } from "../api";
 import { type Connection, isLocal, useConnection } from "../connection";
 import { useRemoteState } from "../events";
 import { Access } from "./access";
@@ -10,6 +11,7 @@ import { Monitors } from "./monitors";
 import { Pair } from "./pair";
 import { Presets } from "./presets";
 import { Schedule } from "./schedule";
+import { Button } from "./ui";
 import { Unreachable } from "./unreachable";
 
 export function App() {
@@ -49,6 +51,9 @@ function Remote({ connection, onChangeAddress }: RemoteProps) {
       <h2 className="m-0 mb-2">System</h2>
       <div className="border-light-700 mb-5 border-1 border-solid p-2">
         <Schedule schedules={schedules} />
+        <div className="grid p-2">
+          <Button onClick={lockPc}>Lock</Button>
+        </div>
         {volume !== null && <GlobalVolume value={volume} />}
       </div>
       {monitors.length > 0 && (

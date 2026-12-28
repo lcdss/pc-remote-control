@@ -99,6 +99,13 @@ async fn cancel_command(
   Ok(HttpResponse::Ok().finish())
 }
 
+#[post("/lock")]
+async fn lock(data: Data<AppState>) -> ApiResult {
+  run(&data.tauri, "loginctl", &["lock-session"]).await?;
+
+  Ok(HttpResponse::Ok().finish())
+}
+
 #[derive(Debug, PartialEq, Serialize)]
 pub struct SystemSchedule {
   action: String,

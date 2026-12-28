@@ -120,6 +120,7 @@ fn routes(config: &mut ServiceConfig) {
         .wrap(from_fn(require_key))
         .service(system::execute_command)
         .service(system::cancel_command)
+        .service(system::lock)
         .service(system::change_volume),
     )
     .service(

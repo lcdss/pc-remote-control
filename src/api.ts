@@ -79,6 +79,10 @@ export function cancelSystemAction({ action }: { action: SystemAction }) {
   return client().get(`system/state/${action}/cancel`).text();
 }
 
+export function lockPc() {
+  return client().post("system/lock").text();
+}
+
 export function changeGlobalVolume({ value }: { value: number }) {
   return client().post("system/volume", { json: { value } }).text();
 }

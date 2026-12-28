@@ -1,14 +1,35 @@
 # PC Remote Control
-A desktop (linux) and mobile (android) app that allow you to turn on/off, restart, suspend and control media players that support the MPRIS specification.
 
-# Checklist
-- [x] Support for android
-- [x] Change system volume
-- [x] Allow user to define hostname and port
-- [x] Add a simple auth solution to avoid unauthorized access
-- [x] Turn on the computer
-- [x] Use WS/mpris events to increase
-- [x] Autostart the app on boot
-- [x] Start the desktop app hidden on system tray by default
-- [ ] Improve frontend design
-- [x] Automatically execute a system action after a track is finished
+Controls a Linux PC from its own window or from an Android phone: media players (MPRIS), sound, monitors (DDC/CI), presets, and power, including turning the PC on.
+
+## Parts
+
+- `service/`: runs in the background on the PC as a systemd user service, with a tray icon. Written in Rust.
+- `app/`: the PC window and the Android app, written in TSX on [nsh](https://github.com/longbridge/nsh) 0.11.1. `app/ext/pc-link` holds what TSX can't do.
+- `link/`: what both share: names, ports, finding the PC on the network and waking it.
+
+## Install
+
+On the PC, which needs `ddcutil` and `pactl`:
+
+```sh
+./install.sh final
+systemctl --user enable --now pc-remote-control.service
+```
+
+For Android, signed with the key named in `~/.android/pc-remote-control.properties`:
+
+```sh
+app/package-android.sh final
+```
+
+`trial` instead of `final` builds a second app that runs beside the first one, with its own name, port and settings.
+
+## Test
+
+```sh
+cargo test -p service
+app/test.sh
+```
+
+The app's tests run against a pretend PC, so they never touch the real one.

@@ -1,5 +1,7 @@
 use std::time::{Duration, Instant};
 
+use serde::Serialize;
+
 use super::{error::ApiError, handlers::media_player::Player};
 
 /// Players are read every few seconds, so the last position seen can be this far from the end.
@@ -32,8 +34,25 @@ struct Sample {
 pub enum Outcome {
   Waiting,
   Finished,
-  /// The track was skipped or its player closed before the end.
-  Canceled,
+  Canceled(Reason),
+}
+
+/// What happened to the track before its end.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Reason {
+  Skipped,
+  Stopped,
+  /// The player closed.
+  Closed,
+}
+
+/// Tells the devices that an action won't happen.
+#[derive(Clone, Debug, Serialize)]
+pub struct Notice {
+  pub action: String,
+  pub track: String,
+  pub reason: Reason,
 }
 
 impl AfterTrack {
@@ -64,7 +83,7 @@ impl AfterTrack {
       let since = *self.missing_since.get_or_insert(now);
       let is_gone = now.duration_since(since) >= MISSING_GRACE;
 
-      return if is_gone { self.outcome_at(since) } else { Outcome::Waiting };
+      return if is_gone { self.outcome_at(since, Reason::Closed) } else { Outcome::Waiting };
     };
 
     self.missing_since = None;
@@ -72,8 +91,12 @@ impl AfterTrack {
     let is_same_track = player.title == self.title && player.url == self.url;
     let is_stopped = player.status.as_deref() == Some("stopped");
 
-    if !is_same_track || is_stopped {
-      return self.outcome_at(now);
+    if !is_same_track {
+      return self.outcome_at(now, Reason::Skipped);
+    }
+
+    if is_stopped {
+      return self.outcome_at(now, Reason::Stopped);
     }
 
     let Some(sample) = Sample::new(player, now) else {
@@ -90,11 +113,11 @@ impl AfterTrack {
     Outcome::Waiting
   }
 
-  fn outcome_at(&self, moment: Instant) -> Outcome {
+  fn outcome_at(&self, moment: Instant, reason: Reason) -> Outcome {
     if self.is_near_end(moment) {
       Outcome::Finished
     } else {
-      Outcome::Canceled
+      Outcome::Canceled(reason)
     }
   }
 
@@ -152,9 +175,12 @@ mod tests {
   }
 
   #[test]
-  fn cancels_when_the_track_is_skipped() {
-    assert_eq!(outcome(50, 5, &[player("Next", "playing", 0)]), Outcome::Canceled);
-    assert_eq!(outcome(50, 5, &[player("Movie", "stopped", 0)]), Outcome::Canceled);
+  fn tells_why_the_track_did_not_end() {
+    let skipped = outcome(50, 5, &[player("Next", "playing", 0)]);
+    let stopped = outcome(50, 5, &[player("Movie", "stopped", 0)]);
+
+    assert_eq!(skipped, Outcome::Canceled(Reason::Skipped));
+    assert_eq!(stopped, Outcome::Canceled(Reason::Stopped));
   }
 
   #[test]
@@ -166,6 +192,6 @@ mod tests {
 
     assert_eq!(waiting.check(&[], later(5)), Outcome::Waiting);
     // The track would have ended by now, but the player closed before that
-    assert_eq!(waiting.check(&[], later(20)), Outcome::Canceled);
+    assert_eq!(waiting.check(&[], later(20)), Outcome::Canceled(Reason::Closed));
   }
 }

@@ -7,9 +7,10 @@ use actix_web::{
 };
 use futures_util::stream::unfold;
 use serde::Deserialize;
-use tokio::sync::watch::Receiver;
+use tokio::sync::{broadcast, watch::Receiver};
 
 use crate::server::{
+  after_track::Notice,
   auth::Auth,
   devices::{Device, Presence},
   handlers::{
@@ -40,6 +41,7 @@ struct Client {
   monitors: Receiver<Vec<Monitor>>,
   presets: Receiver<Vec<Preset>>,
   devices: Receiver<Vec<Device>>,
+  notices: broadcast::Receiver<Notice>,
 }
 
 impl Client {
@@ -54,6 +56,7 @@ impl Client {
       monitors: live.monitors.subscribe(),
       presets: live.presets.subscribe(),
       devices: live.devices.subscribe(),
+      notices: live.notices.subscribe(),
     };
 
     client.players.mark_changed();
@@ -88,6 +91,7 @@ impl Client {
       Ok(()) = self.devices.changed() => {
         line(&Event::Devices(&self.devices.borrow_and_update()))
       }
+      Ok(notice) = self.notices.recv() => line(&Event::Notice(&notice)),
       () = tokio::time::sleep(KEEP_ALIVE) => Some(Bytes::from_static(b"\n")),
     }
   }

@@ -11,10 +11,10 @@ use dbus::blocking::Connection;
 use serde::Serialize;
 use tauri::AppHandle;
 use tauri_plugin_shell::{process::CommandEvent, ShellExt};
-use tokio::sync::watch;
+use tokio::sync::{broadcast, watch};
 
 use super::{
-  after_track::{AfterTrack, Outcome},
+  after_track::{AfterTrack, Notice, Outcome},
   devices::{Device, Devices},
   error::ApiError,
   handlers::{
@@ -32,6 +32,7 @@ const RETRY_DELAY: Duration = Duration::from_secs(3);
 /// Players send several signals for a single change.
 const SIGNAL_BURST: Duration = Duration::from_millis(50);
 
+const NOTICE_BACKLOG: usize = 8;
 /// Minutes to cancel an action once its track ends.
 const AFTER_TRACK_DELAY: u32 = 1;
 
@@ -53,6 +54,7 @@ pub enum Event<'a> {
   Monitors(&'a [Monitor]),
   Presets(&'a [Preset]),
   Devices(&'a [Device]),
+  Notice(&'a Notice),
 }
 
 /// The state every connected client sees. Publishing an equal value notifies nobody.
@@ -64,6 +66,8 @@ pub struct Live {
   pub monitors: watch::Sender<Vec<Monitor>>,
   pub presets: watch::Sender<Vec<Preset>>,
   pub devices: Devices,
+  /// Unlike the state, a notice only reaches the clients connected at that moment.
+  pub notices: broadcast::Sender<Notice>,
   displays: Monitors,
   settings: Settings,
   monitor_changes: AtomicU64,
@@ -81,6 +85,7 @@ impl Live {
       monitors: watch::Sender::default(),
       presets: watch::Sender::new(settings.presets()),
       devices: Devices::default(),
+      notices: broadcast::Sender::new(NOTICE_BACKLOG),
       settings,
       monitor_changes: AtomicU64::default(),
       after_track: Mutex::default(),
@@ -156,6 +161,13 @@ impl Live {
 
     let action = waiting.action.clone();
     let live = self.clone();
+
+    if let Outcome::Canceled(reason) = outcome {
+      let notice = Notice { action: action.clone(), track: waiting.title.clone(), reason };
+      // Fails when nobody is connected
+      let _ = self.notices.send(notice);
+    }
+
     slot.take();
 
     tauri::async_runtime::spawn(async move {

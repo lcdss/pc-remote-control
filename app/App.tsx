@@ -4,6 +4,9 @@ import "./assets/fonts/commit-mono-400.ttf";
 import "./assets/fonts/hanken-grotesk-400.ttf";
 import "./assets/fonts/hanken-grotesk-600.ttf";
 import "./assets/fonts/hanken-grotesk-700.ttf";
+// Only to go in the packages
+import "./assets/licenses/gpl-3.0.txt?url";
+import "./assets/licenses/third-party.md?url";
 import { App } from "./src/app";
 import { flushHeldValues } from "./src/held-value";
 

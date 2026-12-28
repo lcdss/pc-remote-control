@@ -28,7 +28,9 @@ install -Dm644 "$built/$id.png" "$root/usr/share/icons/hicolor/256x256/apps/$id.
 install -Dm644 "$built/$id.metainfo.xml" "$root/usr/share/metainfo/$id.metainfo.xml"
 install -d "$root/usr/lib/systemd/user"
 "$service" unit "$id" "$home/pc-remote-service" > "$root/usr/lib/systemd/user/$unit"
-install -Dm644 -t "$root/usr/share/doc/pc-remote-control" packaging/debian/copyright THIRD_PARTY.md
+doc=$root/usr/share/doc/pc-remote-control
+install -Dm644 -t "$doc" packaging/debian/copyright
+ln -s "$home/window-files/nsh/assets/assets/licenses/third-party.md" "$doc/third-party.md"
 
 # dpkg-shlibdeps only runs beside a source package
 mkdir -p /tmp/shlibs/debian

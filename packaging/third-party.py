@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Writes THIRD_PARTY.md: what the packages carry from others, with the licenses' texts.
+"""Writes third-party.md: what the packages carry from others, with the licenses' texts.
 
 Reads the crates that cargo already downloaded. Usage: packaging/third-party.py
 """
@@ -123,7 +123,7 @@ def main():
         fence = "````"
         lines += ["", "For " + ", ".join(sorted(names)) + ":", "", fence + "text", text, fence]
 
-    (ROOT / "THIRD_PARTY.md").write_text("\n".join(lines) + "\n")
+    (ROOT / "app/assets/licenses/third-party.md").write_text("\n".join(lines) + "\n")
     print(f"{len(set(listed))} crates, {len(users)} texts")
 
 

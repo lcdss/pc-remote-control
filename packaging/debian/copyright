@@ -1,7 +1,7 @@
 Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
 Upstream-Name: PC Remote Control
 Source: https://github.com/lcdss/pc-remote-control
-Comment: THIRD_PARTY.md has the licenses of what the programs carry from others.
+Comment: third-party.md has the licenses of what the programs carry from others.
 
 Files: *
 Copyright: 2024-2026 Lucas Cândido

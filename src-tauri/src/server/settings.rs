@@ -10,17 +10,32 @@ use serde::{Deserialize, Serialize};
 
 use super::{error::ApiError, monitors::MonitorChange};
 
+/// What to change on the sound. Anything left out stays as it is.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
+pub struct SoundChange {
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub output: Option<String>,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub volume: Option<u8>,
+}
+
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 pub struct PresetContent {
   name: String,
   /// By monitor id.
   pub monitors: BTreeMap<String, MonitorChange>,
+  #[serde(default)]
+  pub sound: SoundChange,
 }
 
 impl PresetContent {
   fn validate(&self) -> Result<(), ApiError> {
     if self.name.trim().is_empty() {
       return Err(ApiError::BadRequest("A preset needs a name".into()));
+    }
+
+    if self.sound.volume.is_some_and(|volume| volume > 100) {
+      return Err(ApiError::BadRequest("Volume out of bounds".into()));
     }
 
     self.monitors.values().try_for_each(MonitorChange::validate)

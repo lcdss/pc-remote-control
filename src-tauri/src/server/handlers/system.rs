@@ -15,7 +15,7 @@ use tauri::AppHandle;
 use tauri_plugin_shell::ShellExt;
 use tokio::task::AbortHandle;
 
-use crate::server::{command::run, error::ApiError, live::Live, AppState};
+use crate::server::{command::run, error::ApiError, live::Live, settings::SoundChange, AppState};
 
 type ApiResult = Result<HttpResponse, ApiError>;
 
@@ -248,6 +248,32 @@ fn parse_sound(sinks: &str, output: &str) -> Option<Sound> {
   Some(Sound { volume, muted, output: output.into(), outputs })
 }
 
+/// The volume was chosen for the output, so it's left alone when switching fails.
+pub async fn apply_sound(tauri: &AppHandle, change: &SoundChange) -> Result<(), ApiError> {
+  if let Some(output) = &change.output {
+    switch_output(tauri, output).await?;
+  }
+
+  if let Some(volume) = change.volume {
+    // The default output can still be the old one right after switching
+    set_volume(tauri, change.output.as_deref().unwrap_or(DEFAULT_SINK), volume).await?;
+  }
+
+  Ok(())
+}
+
+async fn switch_output(tauri: &AppHandle, name: &str) -> Result<(), ApiError> {
+  run(tauri, "pactl", &["set-default-sink", name]).await?;
+
+  Ok(())
+}
+
+async fn set_volume(tauri: &AppHandle, output: &str, volume: u8) -> Result<(), ApiError> {
+  run(tauri, "pactl", &["set-sink-volume", output, &format!("{volume}%")]).await?;
+
+  Ok(())
+}
+
 #[derive(Deserialize)]
 struct VolumePayload {
   value: u8,
@@ -255,8 +281,7 @@ struct VolumePayload {
 
 #[post("/volume")]
 async fn change_volume((payload, data): (Json<VolumePayload>, Data<AppState>)) -> ApiResult {
-  run(&data.tauri, "pactl", &["set-sink-volume", DEFAULT_SINK, &format!("{}%", payload.value)])
-    .await?;
+  set_volume(&data.tauri, DEFAULT_SINK, payload.value).await?;
 
   Ok(HttpResponse::Ok().finish())
 }
@@ -281,7 +306,7 @@ struct OutputPayload {
 
 #[post("/output")]
 async fn change_output((payload, data): (Json<OutputPayload>, Data<AppState>)) -> ApiResult {
-  run(&data.tauri, "pactl", &["set-default-sink", &payload.name]).await?;
+  switch_output(&data.tauri, &payload.name).await?;
 
   Ok(HttpResponse::Ok().finish())
 }

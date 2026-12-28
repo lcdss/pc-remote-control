@@ -19,7 +19,7 @@ use super::{
   error::ApiError,
   handlers::{
     media_player::{read_players, Player},
-    system::{read_schedules, read_sound, start_action, Sound, SystemSchedule},
+    system::{apply_sound, read_schedules, read_sound, start_action, Sound, SystemSchedule},
   },
   monitors::{Monitor, MonitorChange, Monitors},
   settings::{Preset, PresetContent, Settings},
@@ -215,9 +215,14 @@ impl Live {
 
   /// Skips monitors that aren't connected, and still applies the rest when one fails.
   pub async fn apply_preset(&self, id: &str) -> Result<(), ApiError> {
+    let content = self.settings.preset(id)?.content;
     let mut failures = Vec::new();
 
-    for (monitor, change) in self.settings.preset(id)?.content.monitors {
+    if let Err(err) = apply_sound(&self.tauri, &content.sound).await {
+      failures.push(err.to_string());
+    }
+
+    for (monitor, change) in content.monitors {
       match self.change_monitor(&monitor, &change).await {
         Ok(()) | Err(ApiError::NotFound(_)) => {}
         Err(err) => failures.push(err.to_string()),

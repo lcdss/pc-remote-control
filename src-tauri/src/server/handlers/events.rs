@@ -80,7 +80,12 @@ async fn events((auth, live): (Data<Auth>, Data<Live>)) -> HttpResponse {
     Some((Ok::<_, Infallible>(line), client))
   });
 
-  HttpResponse::Ok().content_type("application/x-ndjson").streaming(lines)
+  let mut response =
+    HttpResponse::Ok().content_type("application/x-ndjson").force_close().streaming(lines);
+  // WebKitGTK holds back the end of a chunk until the next one, leaving the window one event behind
+  response.head_mut().no_chunking(true);
+
+  response
 }
 
 fn line(event: &Event) -> Option<Bytes> {

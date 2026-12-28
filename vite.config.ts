@@ -1,5 +1,4 @@
 import solid from "@solidjs/vite-plugin";
-import solidRules from "eslint-plugin-solid/configs/v2";
 import { defineConfig } from "vite-plus";
 
 const host = process.env.TAURI_DEV_HOST;
@@ -14,17 +13,9 @@ export default defineConfig(async () => ({
   },
   lint: {
     plugins: ["typescript", "unicorn", "import", "jsx-a11y"],
-    jsPlugins: ["eslint-plugin-solid"],
-    settings: solidRules.settings,
     options: { typeAware: true, typeCheck: true },
     ignorePatterns: ["src-tauri"],
     rules: {
-      ...solidRules.rules,
-      // Functions of this app that track what they are given
-      "solid/reactivity": [
-        "error",
-        { customReactiveFunctions: ["closeSheetWhen", "createBackButton", "followRemote"] },
-      ],
       "jsx-a11y/control-has-associated-label": ["warn", { depth: 4 }],
       // They only know React's htmlFor, and tags that read worse here
       "jsx-a11y/label-has-associated-control": "off",

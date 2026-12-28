@@ -1,10 +1,10 @@
-import { colorScheme, Image, type JSX, Scroll, signal, Text, View, windowSize } from "nsh";
+import { colorScheme, Image, type JSX, Scroll, Text, View, windowSize } from "nsh";
 import logoDark from "../assets/logo-dark.svg";
 import logoLight from "../assets/logo-light.svg";
 import { monitorsOn } from "./brightness";
-import { readPcAddress } from "./commands";
 import { DevicesKey } from "./devices";
 import { AllBrightness, MonitorPanels } from "./monitors";
+import { followPcAddress, pcAddress } from "./pc-address";
 import {
   BarArtwork,
   createCurrentPlayer,
@@ -78,8 +78,7 @@ export function PcWindow() {
 }
 
 function WindowHead() {
-  const address = signal<string | null>(null);
-  void readPcAddress().then(address.set);
+  followPcAddress();
 
   return (
     <View class={`flex-row items-center justify-between gap-4 py-3 ${gutter()}`}>
@@ -87,7 +86,9 @@ function WindowHead() {
         <Image src={colorScheme() === "dark" ? logoDark : logoLight} style={{ width: 36, height: 36 }} />
         <View class="shrink gap-0.5">
           <Text class="font-bold text-foreground">This PC</Text>
-          <Text class="truncate font-mono text-[13px] text-muted-foreground">{address() ?? "No network"}</Text>
+          <Text class={`truncate text-[13px] text-muted-foreground ${pcAddress() ? "font-mono" : ""}`}>
+            {pcAddress() === null ? "No network" : pcAddress()}
+          </Text>
         </View>
       </View>
       <View class="flex-row items-center gap-2">
@@ -200,7 +201,9 @@ export function ServiceStopped(props: { error: string; onStart: () => void }) {
       <Text class="text-center text-muted-foreground">
         Until it starts, this window and your phone can't control the PC.
       </Text>
-      <Text class="text-center text-[13px] text-muted-foreground">{props.error}</Text>
+      <Text role="alert" class="text-center text-sm text-error">
+        {props.error}
+      </Text>
       <StartKey onPress={props.onStart} />
     </Centered>
   );

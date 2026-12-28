@@ -2,6 +2,7 @@ import { signal, Text, View } from "nsh";
 import { Button as BaseButton } from "nsh/base";
 import { type PairingCode, resetAccess, startPairing } from "./commands";
 import { showMessage } from "./messages";
+import { pcAddress, refreshPcAddress } from "./pc-address";
 import { devices } from "./remote";
 import { clockTime, createNow, secondsToTime } from "./time";
 import type { Device } from "./types";
@@ -24,10 +25,16 @@ function otherDevices() {
 export function DevicesKey() {
   const count = () => otherDevices().length;
 
+  // A network can get its address after it connects
+  const open = () => {
+    void refreshPcAddress();
+    openSheet("Devices", () => <DevicesSheet />);
+  };
+
   return (
     <BaseButton
       accessibilityLabel={`Devices, ${count()} connected`}
-      onPress={() => openSheet("Devices", () => <DevicesSheet />)}
+      onPress={open}
       class="min-h-11 flex-row items-center gap-2 rounded-(--radius) bg-key px-4 hover:bg-key-hover active:bg-key-hover focus-visible:ring-[3px] focus-visible:ring-ring"
     >
       <Text class="font-semibold text-foreground">Devices</Text>
@@ -47,14 +54,16 @@ function DevicesSheet() {
 
   return (
     <>
-      <View class="gap-2">
-        <If when={pairing()}>{(pairing) => <PairCard pairing={pairing()} />}</If>
-        <Button
-          label={pairing() ? "Get a new code" : "Pair a device"}
-          variant={pairing() ? "plain" : "primary"}
-          onPress={pair}
-        />
-      </View>
+      <If when={pcAddress() !== null} else={<NoNetwork />}>
+        <View class="gap-2">
+          <If when={pairing()}>{(pairing) => <PairCard pairing={pairing()} />}</If>
+          <Button
+            label={pairing() ? "Get a new code" : "Pair a device"}
+            variant={pairing() ? "plain" : "primary"}
+            onPress={pair}
+          />
+        </View>
+      </If>
       <View class="gap-3">
         <Text role="header" class="font-semibold text-foreground">
           Connected now
@@ -75,6 +84,17 @@ function DevicesSheet() {
   );
 }
 
+function NoNetwork() {
+  return (
+    <View role="status" class="gap-1 rounded-(--radius) bg-background p-4">
+      <Text class="font-bold text-foreground">No network</Text>
+      <Text class="text-[13px] text-muted-foreground">
+        Connect this PC to the same network as your phone, then pair it here.
+      </Text>
+    </View>
+  );
+}
+
 function PairCard(props: { pairing: Pairing }) {
   const now = createNow();
   const secondsLeft = () => Math.max(0, Math.ceil((props.pairing.expiresAt - now()) / 1_000));
@@ -82,9 +102,9 @@ function PairCard(props: { pairing: Pairing }) {
   return (
     <View role="status" class="gap-1 rounded-(--radius) bg-background p-4">
       <If when={secondsLeft() > 0} else={<ExpiredCode />}>
-        <Text class="text-[13px] text-muted-foreground">On the other device, connect to</Text>
-        <Text class="font-mono text-foreground">{props.pairing.address ?? "this PC's address"}</Text>
-        <Text class="text-[13px] text-muted-foreground">and type this code:</Text>
+        <Text class="text-[13px] text-muted-foreground">Open the app on your phone and pick</Text>
+        <Text class="font-mono text-foreground">{pcAddress()}</Text>
+        <Text class="text-[13px] text-muted-foreground">Then type this code:</Text>
         <Code code={props.pairing.code} />
         <Text class="text-[13px] text-muted-foreground">
           {`Works once. Expires in ${secondsToTime(secondsLeft())}`}

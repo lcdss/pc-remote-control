@@ -5,6 +5,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 port=18112
 control_port=18113 # also in test-pc.ts
+pc_address=192.168.77.1
 
 run() {
   config_dir=$(mktemp -d)
@@ -25,8 +26,9 @@ run() {
 if [[ ${1:-} == --isolated ]]; then
   shift
   ip link set lo up
+  ip address add "$pc_address/24" dev lo
   # Waking and finding the PC send to the whole network, which ends here
-  ip route add default dev lo
+  ip route add default dev lo src "$pc_address"
   run "$@"
   exit
 fi

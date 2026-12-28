@@ -1,4 +1,5 @@
 import { colorScheme, Image, type JSX, Scroll, signal, Text, View } from "nsh";
+import { Button as BaseButton } from "nsh/base";
 import logoDark from "../assets/logo-dark.svg";
 import logoLight from "../assets/logo-light.svg";
 import { pair } from "./commands";
@@ -35,8 +36,6 @@ function FormPage(props: { title: string; intro: string; children?: JSX.Element 
 }
 
 export function Connect(props: { onDone: () => void }) {
-  const address = signal(connection()?.address ?? "");
-  const hasError = signal(false);
   const isPaired = Boolean(connection()?.key);
 
   const connect = (address: string) => {
@@ -44,36 +43,128 @@ export function Connect(props: { onDone: () => void }) {
     props.onDone();
   };
 
-  const submit = () => {
-    if (!ADDRESS.test(address())) {
-      hasError.set(true);
-      return;
-    }
-
-    connect(normalizeAddress(address()));
-  };
+  if (isPaired) {
+    return (
+      <FormPage
+        title="Change the PC's address"
+        intro="This device stays paired, so the same PC won't ask for a code again."
+      >
+        <AddressForm initial={connection()?.address ?? ""} onConnect={connect} onKeep={props.onDone} />
+      </FormPage>
+    );
+  }
 
   return (
     <FormPage
-      title={isPaired ? "Change the PC's address" : "Connect to your PC"}
-      intro={
-        isPaired
-          ? "This device stays paired, so the same PC won't ask for a code again."
-          : "On the PC, open the app and choose Devices, then Pair a device. This phone finds it by itself."
-      }
+      title="Connect to your PC"
+      intro="On the PC, open the app and choose Devices, then Pair a device. This phone finds it by itself."
     >
-      <If when={!isPaired}>
-        <FoundPcs onPick={connect} />
+      <FoundPcs onPick={connect} />
+      <TypedAddress onConnect={connect} />
+    </FormPage>
+  );
+}
+
+function FoundPcs(props: { onPick: (address: string) => void }) {
+  const { found, isSlow } = createPairablePcs();
+  const isOnly = () => found().length === 1;
+
+  return (
+    <View role="status" class="gap-2">
+      <If when={found().length > 0} else={<Searching isSlow={isSlow()} />}>
+        <If when={!isOnly()}>
+          <Text role="header" class="font-semibold text-foreground">
+            {found().length} PCs found
+          </Text>
+          <Text class="text-[13px] text-muted-foreground">Pick the address your PC shows.</Text>
+        </If>
+        <Each of={found()} key={(address) => address}>
+          {(address) => <FoundPc address={address()} isOnly={isOnly()} onPick={props.onPick} />}
+        </Each>
       </If>
+    </View>
+  );
+}
+
+function FoundPc(props: { address: string; isOnly: boolean; onPick: (address: string) => void }) {
+  const color = () => (props.isOnly ? "ink" : "foreground");
+
+  return (
+    <BaseButton
+      onPress={() => props.onPick(props.address)}
+      class={`min-h-16 flex-row items-center gap-4 rounded-(--radius) px-4 py-2 transition-transform active:scale-[0.98] focus-visible:ring-[3px] focus-visible:ring-ring ${props.isOnly ? "bg-signal hover:bg-signal-hover" : "bg-key hover:bg-key-hover"}`}
+    >
+      <Icon name="computer" size={24} color={color()} />
+      <View class="flex-1 gap-0.5">
+        <Text class={`font-semibold text-${color()}`}>Connect to this PC</Text>
+        <Text class={`truncate font-mono text-[13px] text-${color()}`}>{props.address}</Text>
+      </View>
+    </BaseButton>
+  );
+}
+
+function Searching(props: { isSlow: boolean }) {
+  return (
+    <>
+      <View class="min-h-16 flex-row items-center justify-center gap-3 rounded-(--radius) bg-key">
+        <View class="animate-pulse">
+          <Icon name="computer" size={24} />
+        </View>
+        <Text class="font-semibold text-foreground">Looking for your PC</Text>
+      </View>
+      <If when={props.isSlow}>
+        <Text class="text-[13px] text-muted-foreground">
+          Check that the PC shows a pairing code and that this phone is on the same network. Some routers block the
+          search, so you may have to type the address.
+        </Text>
+      </If>
+    </>
+  );
+}
+
+function TypedAddress(props: { onConnect: (address: string) => void }) {
+  const isTyping = signal(false);
+
+  return (
+    <If
+      when={isTyping()}
+      else={<Button label="Type the address instead" variant="quiet" onPress={() => isTyping.set(true)} />}
+    >
+      <AddressForm initial="" onConnect={props.onConnect} />
+    </If>
+  );
+}
+
+interface AddressFormProps {
+  initial: string;
+  onConnect: (address: string) => void;
+  /** Only with an address to keep. */
+  onKeep?: () => void;
+}
+
+function AddressForm(props: AddressFormProps) {
+  const address = signal(props.initial);
+  const hasError = signal(false);
+
+  const submit = () => {
+    if (ADDRESS.test(address())) {
+      props.onConnect(normalizeAddress(address()));
+    } else {
+      hasError.set(true);
+    }
+  };
+
+  return (
+    <View class={isCompact() ? "gap-4" : "gap-6"}>
       <Field
-        label={isPaired ? "PC address" : "Or type the PC's address"}
+        label="PC address"
         value={address()}
         placeholder="192.168.1.100"
         help={`Port ${DEFAULT_PORT} is used if you leave it out.`}
         error={hasError() ? "Type the address shown on the PC, like 192.168.1.100." : undefined}
         keyboard="url"
         look="mono"
-        autoFocus={isPaired}
+        autoFocus
         onChange={(text) => {
           address.set(text);
           hasError.set(false);
@@ -81,41 +172,11 @@ export function Connect(props: { onDone: () => void }) {
         onSubmit={submit}
       />
       <View class="gap-2">
-        <Button label="Connect" variant={isPaired ? "primary" : "plain"} onPress={submit} />
-        <If when={connection()}>
-          <Button label="Keep current address" variant="quiet" onPress={props.onDone} />
+        <Button label="Connect" variant={props.onKeep ? "primary" : "plain"} onPress={submit} />
+        <If when={props.onKeep}>
+          {(onKeep) => <Button label="Keep current address" variant="quiet" onPress={() => onKeep()()} />}
         </If>
       </View>
-    </FormPage>
-  );
-}
-
-function FoundPcs(props: { onPick: (address: string) => void }) {
-  const found = createPairablePcs();
-
-  return (
-    <View role="status" class="gap-2">
-      <If when={found().length > 0} else={<Searching />}>
-        <Each of={found()} key={(address) => address}>
-          {(address) => (
-            <Button
-              label={`PC at ${address()}`}
-              icon="computer"
-              variant="primary"
-              onPress={() => props.onPick(address())}
-            />
-          )}
-        </Each>
-      </If>
-    </View>
-  );
-}
-
-function Searching() {
-  return (
-    <View class="min-h-12 animate-pulse flex-row items-center justify-center gap-2 rounded-(--radius) bg-key px-4">
-      <Icon name="computer" />
-      <Text class="font-semibold text-foreground">Looking for your PC</Text>
     </View>
   );
 }
@@ -149,7 +210,7 @@ export function Pair(props: { connection: Connection; onChangeAddress: () => voi
     } catch (error) {
       console.error(error);
       codeError.set(
-        `Can't reach the PC at ${address}. Check the address, and that this device is on the same network.`,
+        `Can't reach the PC at ${address}. Check the address, and that this phone is on the same network.`,
       );
     }
   };

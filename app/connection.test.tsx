@@ -10,7 +10,8 @@ beforeEach(async () => {
 test("a phone connects, pairs and shows the players", async () => {
   const app = await openOnPhone();
 
-  await app.type("label:Or type the PC's address", PC_ADDRESS);
+  await app.press("Type the address instead");
+  await app.type("label:PC address", PC_ADDRESS);
   await app.press("Connect");
   await app.waitFor("Enter the pairing code");
   await app.type("label:Name for this device", "Phone");
@@ -41,8 +42,8 @@ test("a phone finds the PC while it shows a code", async () => {
   expect(app.shows("Looking for your PC")).toBe(true);
 
   const code = String(await control("pair"));
-  await app.waitFor(`PC at ${PC_ADDRESS}`);
-  await app.press(`PC at ${PC_ADDRESS}`);
+  await app.waitFor("192.168.77.1:18112");
+  await app.press("Connect to this PC");
   await app.type("label:Name for this device", "Phone");
   await app.type("label:Pairing code", code);
   await app.press("Pair");

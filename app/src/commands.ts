@@ -66,8 +66,6 @@ async function request<T>(type: string) {
 
 export interface PairingCode {
   code: string;
-  /** Null without a network. */
-  address: string | null;
 }
 
 export const readPcAddress = () => request<string | null>("address");

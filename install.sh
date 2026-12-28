@@ -1,10 +1,19 @@
 #!/usr/bin/env bash
 # Builds and installs the service and its window for this user, without starting them.
+# Usage: install.sh trial|final
 set -euo pipefail
 
 cd "$(dirname "$0")"
-id=dev.lcss.pcremotecontrol.next
-name="PC Remote Next"
+
+case ${1:-} in
+  trial) id=dev.lcss.pcremotecontrol.next name="PC Remote Next" ;;
+  final) id=dev.lcss.pcremotecontrol name="PC Remote Control" ;;
+  *)
+    echo "Usage: install.sh trial|final" >&2
+    exit 1
+    ;;
+esac
+
 apps=$HOME/.local/apps/$id
 launchers=$HOME/.local/share/applications
 icons=$HOME/.local/share/icons/hicolor/256x256/apps

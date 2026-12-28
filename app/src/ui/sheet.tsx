@@ -71,7 +71,7 @@ export function SheetActions(props: { children?: JSX.Element }) {
 function SheetPage() {
   const padding = () => {
     if (!isLocal) {
-      return "gap-6 px-4 pt-6 pb-[calc(env(safe-area-inset-bottom)+16px)]";
+      return "gap-6 px-4 pt-6 pb-2";
     }
 
     return isShort() ? "gap-4 px-6 pt-4 pb-6" : "gap-6 p-6";
@@ -81,20 +81,22 @@ function SheetPage() {
     <>
       <If when={sheet()}>
         {(content) => (
-          <Scroll class="shrink">
-            <View class={padding()}>
-              <View class="flex-row items-center gap-2">
-                {/* First in line, so a sheet opens on its title instead of on Close */}
-                <View focusable={isLocal} accessible role="header" accessibilityLabel={content().title} class="flex-1">
-                  <Text class="text-[26px] font-bold leading-[1.2] tracking-[-0.015em] text-foreground">
-                    {content().title}
-                  </Text>
+          <View class={`shrink ${isLocal ? "" : "pb-[calc(env(safe-area-inset-bottom)+8px)]"}`}>
+            <Scroll class="shrink" keyboardShouldPersistTaps="handled">
+              <View class={padding()}>
+                <View class="flex-row items-center gap-2">
+                  {/* First in line, so a sheet opens on its title instead of on Close */}
+                  <View focusable={isLocal} accessible role="header" accessibilityLabel={content().title} class="flex-1">
+                    <Text class="text-[26px] font-bold leading-[1.2] tracking-[-0.015em] text-foreground">
+                      {content().title}
+                    </Text>
+                  </View>
+                  <Key icon="close" label="Close" onPress={closeSheet} />
                 </View>
-                <Key icon="close" label="Close" onPress={closeSheet} />
+                {content().body()}
               </View>
-              {content().body()}
-            </View>
-          </Scroll>
+            </Scroll>
+          </View>
         )}
       </If>
       <Toast class="top-3" />

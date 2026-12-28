@@ -13,7 +13,7 @@ function FormPage(props: { title: string; intro: string; children?: JSX.Element 
   const logoSize = () => (isCompact() ? 32 : 44);
 
   return (
-    <Scroll class="flex-1">
+    <Scroll class="flex-1" keyboardShouldPersistTaps="handled">
       <View
         class={`w-full max-w-[560px] self-center px-5 pb-[calc(env(keyboard-inset-height)+24px)] ${isCompact() ? "gap-4 pt-1" : "gap-8 pt-6"}`}
       >

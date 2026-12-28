@@ -5,7 +5,20 @@ version.workspace = true
 edition.workspace = true
 publish.workspace = true
 
+[features]
+# The devices' side of the connection
+client = ["dep:http-body-util", "dep:hyper", "dep:hyper-util", "dep:rustls", "dep:serde_json", "dep:tokio", "dep:tokio-rustls"]
+
 [dependencies]
 getrandom = { version = "0.4.4", features = ["std"] }
 hmac = "0.13.0"
+http-body-util = { version = "0.1.5", optional = true }
+hyper = { version = "1.13.1", default-features = false, features = ["client", "http1"], optional = true }
+hyper-util = { version = "0.1.22", default-features = false, features = ["tokio"], optional = true }
+rustls = { version = "0.23.49", default-features = false, features = ["ring", "std"], optional = true }
+serde = { version = "1.0.218", features = ["derive"] }
+serde_json = { version = "1.0.139", optional = true }
 sha2 = "0.11.3"
+spake2 = "0.4.0"
+tokio = { version = "1.43.0", features = ["io-util", "macros", "net", "rt", "time"], optional = true }
+tokio-rustls = { version = "0.26.6", default-features = false, features = ["ring"], optional = true }

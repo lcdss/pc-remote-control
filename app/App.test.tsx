@@ -112,6 +112,21 @@ test("the wheel and the keyboard change a slider", async () => {
   await app.waitFor("32%");
 });
 
+test("the window stays until the PC takes the step that still waits", async () => {
+  const app = await openOnPc();
+  await app.waitFor("Sintel");
+  await control("delay", 400);
+
+  await app.press("label:Raise VLC media player volume");
+  await app.window("main").pressClose();
+  await app.wait(200);
+  expect(app.window("main").state()).not.toBeNull();
+  await app.waitUntil(() => app.window("main").state() === null);
+
+  const command = { command: "volume", value: 55 };
+  expect(await control("log")).toEqual([{ player: { name: "vlc", command } }]);
+});
+
 test("Back returns to Media", async () => {
   const app = await openPaired();
 

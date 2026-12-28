@@ -22,7 +22,7 @@ function usePcSearch(connection: Connection) {
       }
     };
 
-    search();
+    void search();
     const timer = setInterval(search, SEARCH_INTERVAL);
 
     return () => clearInterval(timer);

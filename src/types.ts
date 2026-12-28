@@ -28,7 +28,16 @@ export interface PlayerInfo {
 }
 
 export type PlayerAction =
-  "play" | "pause" | "next" | "previous" | "quit" | "volume" | "fullscreen" | "position" | "raise" | "playback-rate";
+  | "play"
+  | "pause"
+  | "next"
+  | "previous"
+  | "quit"
+  | "volume"
+  | "fullscreen"
+  | "position"
+  | "raise"
+  | "playback-rate";
 
 export type PlayerCommand =
   | {

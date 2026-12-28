@@ -33,7 +33,7 @@ export function PresetEditor({ preset, monitors, onClose }: PresetEditorProps) {
     const used = Object.entries(changes).filter(([, change]) => isUsed(change));
     const content = { name: name.trim(), monitors: Object.fromEntries(used) };
 
-    run(preset ? replacePreset(preset.id, content) : createPreset(content));
+    void run(preset ? replacePreset(preset.id, content) : createPreset(content));
   };
 
   return (

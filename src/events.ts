@@ -48,7 +48,7 @@ export function useRemoteState({ address, key }: Connection) {
       }
     };
 
-    follow(controller.signal, update);
+    void follow(controller.signal, update);
 
     return () => controller.abort();
   }, [address, key]);

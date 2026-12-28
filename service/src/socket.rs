@@ -1,0 +1,209 @@
+use std::{net::SocketAddr, sync::Arc, time::Duration};
+
+use axum::{
+  extract::{
+    ConnectInfo, Query, State as Extension,
+    ws::{CloseFrame, Message, WebSocket, WebSocketUpgrade},
+  },
+  http::HeaderMap,
+  response::Response,
+};
+use futures_util::{StreamExt, future::BoxFuture, stream::FuturesUnordered};
+use serde::Deserialize;
+use tokio::{
+  sync::{broadcast, watch},
+  time::{MissedTickBehavior, interval},
+};
+
+use crate::{
+  devices::{Attempt, Device, Presence},
+  error::Error,
+  requests,
+  server::Server,
+  settings::Preset,
+  state::{Answer, Event, Monitor, Notice, Player, Schedule, Sound},
+};
+
+const KEEP_ALIVE: Duration = Duration::from_secs(5);
+
+/// Why a connection ends. The device gets it as the close code.
+#[derive(Clone, Copy)]
+pub enum Ending {
+  KeyReplaced = 4001,
+  /// The same app connected again.
+  Replaced = 4002,
+  /// Without telling the device, like a lost network.
+  #[cfg(any(test, feature = "pretend"))]
+  Dropped = 0,
+}
+
+#[derive(Deserialize)]
+pub struct ConnectQuery {
+  app: String,
+  attempt: u64,
+  /// The name typed when pairing.
+  device: Option<String>,
+}
+
+pub async fn connect(
+  Extension(server): Extension<Arc<Server>>,
+  ConnectInfo(peer): ConnectInfo<SocketAddr>,
+  Query(query): Query<ConnectQuery>,
+  headers: HeaderMap,
+  upgrade: WebSocketUpgrade,
+) -> Result<Response, Error> {
+  // Before the check, so a key replaced in between still ends the connection
+  let key = server.auth.subscribe();
+  server.check_key(&headers)?;
+
+  let attempt = Attempt { app: query.app, number: query.attempt };
+  let presence = server.devices.connect(attempt, query.device, peer.ip())?;
+  let is_window = peer.ip().is_loopback();
+
+  Ok(upgrade.on_upgrade(move |socket| async move {
+    let updates = Updates::new(&server);
+    let notices = server.state.notices.subscribe();
+    let endings = server.endings.subscribe();
+    Connection { server, socket, updates, notices, endings, key, is_window }.run(presence).await;
+  }))
+}
+
+/// The state a device hasn't received yet.
+struct Updates {
+  players: watch::Receiver<Vec<Player>>,
+  sound: watch::Receiver<Option<Sound>>,
+  schedules: watch::Receiver<Vec<Schedule>>,
+  monitors: watch::Receiver<Vec<Monitor>>,
+  presets: watch::Receiver<Vec<Preset>>,
+  devices: watch::Receiver<Vec<Device>>,
+}
+
+impl Updates {
+  /// Starts with everything pending, so the device gets the full state first.
+  fn new(server: &Server) -> Self {
+    let mut updates = Self {
+      players: server.state.players.subscribe(),
+      sound: server.state.sound.subscribe(),
+      schedules: server.state.schedules.subscribe(),
+      monitors: server.state.monitors.subscribe(),
+      presets: server.presets.subscribe(),
+      devices: server.devices.subscribe(),
+    };
+
+    updates.players.mark_changed();
+    updates.sound.mark_changed();
+    updates.schedules.mark_changed();
+    updates.monitors.mark_changed();
+    updates.presets.mark_changed();
+    updates.devices.mark_changed();
+    updates
+  }
+
+  /// Waits until there is something to take.
+  async fn wait(&mut self) {
+    // changed() marks the value as seen, so each branch marks it again
+    tokio::select! {
+      Ok(()) = self.players.changed() => self.players.mark_changed(),
+      Ok(()) = self.sound.changed() => self.sound.mark_changed(),
+      Ok(()) = self.schedules.changed() => self.schedules.mark_changed(),
+      Ok(()) = self.monitors.changed() => self.monitors.mark_changed(),
+      Ok(()) = self.presets.changed() => self.presets.mark_changed(),
+      Ok(()) = self.devices.changed() => self.devices.mark_changed(),
+    }
+  }
+
+  fn take(&mut self) -> Vec<Message> {
+    let mut messages = Vec::new();
+
+    if self.players.has_changed().is_ok_and(|changed| changed) {
+      messages.push(message(&Event::Players(&self.players.borrow_and_update())));
+    }
+    if self.sound.has_changed().is_ok_and(|changed| changed) {
+      messages.push(message(&Event::Sound(self.sound.borrow_and_update().as_ref())));
+    }
+    if self.schedules.has_changed().is_ok_and(|changed| changed) {
+      messages.push(message(&Event::Schedules(&self.schedules.borrow_and_update())));
+    }
+    if self.monitors.has_changed().is_ok_and(|changed| changed) {
+      messages.push(message(&Event::Monitors(&self.monitors.borrow_and_update())));
+    }
+    if self.presets.has_changed().is_ok_and(|changed| changed) {
+      messages.push(message(&Event::Presets(&self.presets.borrow_and_update())));
+    }
+    if self.devices.has_changed().is_ok_and(|changed| changed) {
+      messages.push(message(&Event::Devices(&self.devices.borrow_and_update())));
+    }
+
+    messages
+  }
+}
+
+struct Connection {
+  server: Arc<Server>,
+  socket: WebSocket,
+  updates: Updates,
+  notices: broadcast::Receiver<Notice>,
+  endings: broadcast::Receiver<Ending>,
+  key: watch::Receiver<String>,
+  /// Whether it comes from this PC.
+  is_window: bool,
+}
+
+impl Connection {
+  async fn run(mut self, mut presence: Presence) {
+    let mut answers = FuturesUnordered::<BoxFuture<'static, Answer>>::new();
+    let mut alive = interval(KEEP_ALIVE);
+    alive.set_missed_tick_behavior(MissedTickBehavior::Delay);
+
+    loop {
+      let last = tokio::select! {
+        biased;
+        _ = &mut presence.replaced => return self.end(Ending::Replaced).await,
+        // First, so the window that replaced the key learns the new one before the close
+        Some(answer) = answers.next() => Some(message(&Event::Answer(&answer))),
+        _ = self.key.changed() => return self.end(Ending::KeyReplaced).await,
+        Ok(ending) = self.endings.recv() => return self.end(ending).await,
+        () = self.updates.wait() => None,
+        Ok(notice) = self.notices.recv() => Some(message(&Event::Notice(&notice))),
+        received = self.socket.recv() => {
+          let Some(Ok(received)) = received else {
+            return;
+          };
+
+          if let Message::Text(text) = received {
+            answers.extend(requests::start(&self.server, &text, self.is_window));
+          }
+
+          continue;
+        }
+        _ = alive.tick() => Some(message(&Event::Alive)),
+      };
+
+      // An answer never overtakes the state it's about
+      let messages = self.updates.take().into_iter().chain(last);
+
+      for message in messages {
+        if self.socket.send(message).await.is_err() {
+          return;
+        }
+      }
+    }
+  }
+
+  async fn end(mut self, ending: Ending) {
+    #[cfg(any(test, feature = "pretend"))]
+    if matches!(ending, Ending::Dropped) {
+      return;
+    }
+
+    let frame = CloseFrame { code: ending as u16, reason: "".into() };
+    // Fails when the device is already gone
+    let _ = self.socket.send(Message::Close(Some(frame))).await;
+  }
+}
+
+fn message(event: &Event) -> Message {
+  let json = serde_json::to_string(event).expect("events have only text keys");
+
+  Message::text(json)
+}

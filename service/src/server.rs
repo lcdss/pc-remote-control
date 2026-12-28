@@ -1,0 +1,203 @@
+use std::{
+  io,
+  net::{SocketAddr, UdpSocket},
+  path::Path,
+  sync::Arc,
+  thread,
+  time::{Duration, Instant},
+};
+
+use axum::{
+  Json, Router,
+  extract::{Path as Param, State as Extension},
+  http::{HeaderMap, StatusCode, header},
+  response::{IntoResponse, Response},
+  routing::{get, post},
+  serve::ListenerExt,
+};
+use link::discovery;
+use serde::{Deserialize, Serialize};
+use socket2::SockRef;
+use tokio::{
+  net::{TcpListener, TcpStream},
+  sync::{broadcast, watch},
+};
+
+use crate::{
+  auth::Auth,
+  devices::Devices,
+  error::Error,
+  lanes::Lanes,
+  network::{WakeTarget, wake_target},
+  pc::Pc,
+  requests::Lane,
+  settings::{Preset, PresetContent, Settings},
+  socket::{self, Ending},
+  state::State,
+};
+
+/// How long a device that lost its network still counts as connected.
+const UNACKNOWLEDGED_TIMEOUT: Duration = Duration::from_secs(20);
+
+/// Everything the connected devices share.
+pub struct Server {
+  pub(crate) auth: Auth,
+  pub(crate) settings: Settings,
+  pub(crate) state: Arc<State>,
+  pub(crate) presets: watch::Sender<Vec<Preset>>,
+  pub(crate) devices: Devices,
+  pub(crate) pc: Arc<dyn Pc>,
+  pub(crate) lanes: Lanes<Lane>,
+  /// Ends every connection.
+  pub(crate) endings: broadcast::Sender<Ending>,
+}
+
+impl Server {
+  /// Reads the key and the settings from the folder, and creates what is missing.
+  pub fn new(config_dir: &Path, state: Arc<State>, pc: Arc<dyn Pc>) -> io::Result<Arc<Self>> {
+    let settings = Settings::load(config_dir.join("settings.json"))?;
+
+    Ok(Arc::new(Self {
+      auth: Auth::load(config_dir.join("key"))?,
+      presets: watch::Sender::new(settings.presets()),
+      settings,
+      state,
+      devices: Devices::default(),
+      pc,
+      lanes: Lanes::default(),
+      endings: broadcast::Sender::new(1),
+    }))
+  }
+
+  /// Serves until the program ends. `on_ready` runs once devices can connect.
+  pub async fn run(
+    self: Arc<Self>,
+    address: SocketAddr,
+    on_ready: impl FnOnce(),
+  ) -> io::Result<()> {
+    let listener = TcpListener::bind(address).await?;
+    let address = listener.local_addr()?;
+    let discovery = UdpSocket::bind(address)?;
+    let server = self.clone();
+    thread::spawn(move || discovery::answer_devices(&discovery, || server.auth.key()));
+
+    on_ready();
+
+    let routes = self.routes().into_make_service_with_connect_info::<SocketAddr>();
+
+    axum::serve(listener.tap_io(|stream| drop_when_unreachable(stream)), routes).await
+  }
+
+  fn routes(self: Arc<Self>) -> Router {
+    Router::new()
+      .route("/pair", post(pair))
+      .route("/art/{player}", get(cover_art))
+      .route("/socket", get(socket::connect))
+      .with_state(self)
+  }
+
+  pub(crate) fn check_key(&self, headers: &HeaderMap) -> Result<(), Error> {
+    let value = headers.get(header::AUTHORIZATION).and_then(|value| value.to_str().ok());
+    let key = value.and_then(|value| value.strip_prefix("Bearer "));
+
+    if key.is_some_and(|key| self.auth.accepts(key)) { Ok(()) } else { Err(Error::Unauthorized) }
+  }
+
+  pub(crate) fn create_preset(&self, content: PresetContent) -> Result<(), Error> {
+    self.settings.create_preset(content)?;
+    self.publish_presets();
+
+    Ok(())
+  }
+
+  pub(crate) fn replace_preset(&self, id: &str, content: PresetContent) -> Result<(), Error> {
+    self.settings.replace_preset(id, content)?;
+    self.publish_presets();
+
+    Ok(())
+  }
+
+  pub(crate) fn remove_preset(&self, id: &str) -> Result<(), Error> {
+    self.settings.remove_preset(id)?;
+    self.publish_presets();
+
+    Ok(())
+  }
+
+  fn publish_presets(&self) {
+    self.presets.send_replace(self.settings.presets());
+  }
+
+  pub(crate) async fn rename_input(
+    &self,
+    monitor: &str,
+    code: u8,
+    name: &str,
+  ) -> Result<(), Error> {
+    let own_name = self.pc.input_name(monitor.into(), code).await?;
+    self.settings.rename_input(monitor, code, name)?;
+    let name = self.settings.input_name(monitor, code).unwrap_or(own_name);
+
+    self.state.monitors.send_modify(|monitors| {
+      let renamed = monitors
+        .iter_mut()
+        .filter(|shown| shown.id == monitor)
+        .flat_map(|shown| &mut shown.inputs)
+        .find(|input| input.code == code);
+
+      if let Some(input) = renamed {
+        input.name = name;
+      }
+    });
+
+    Ok(())
+  }
+}
+
+fn drop_when_unreachable(stream: &TcpStream) {
+  if let Err(err) = SockRef::from(stream).set_tcp_user_timeout(Some(UNACKNOWLEDGED_TIMEOUT)) {
+    eprintln!("A device that loses its network will stay listed for longer: {err}");
+  }
+}
+
+#[derive(Deserialize)]
+struct PairPayload {
+  code: String,
+}
+
+#[derive(Serialize)]
+struct PairResponse {
+  key: String,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  wake: Option<WakeTarget>,
+}
+
+async fn pair(
+  Extension(server): Extension<Arc<Server>>,
+  Json(payload): Json<PairPayload>,
+) -> Result<Json<PairResponse>, Error> {
+  let key = server
+    .auth
+    .redeem(&payload.code, Instant::now())
+    .ok_or_else(|| Error::BadRequest("Wrong or expired code".into()))?;
+
+  let wake = wake_target()
+    .await
+    .inspect_err(|err| eprintln!("This device won't be able to turn the PC on: {err}"))
+    .ok();
+
+  Ok(Json(PairResponse { key, wake }))
+}
+
+/// Only the player says which file to read, never the request.
+async fn cover_art(
+  Extension(server): Extension<Arc<Server>>,
+  Param(player): Param<String>,
+  headers: HeaderMap,
+) -> Result<Response, Error> {
+  server.check_key(&headers)?;
+  let image = server.pc.cover_art(player).await?;
+  let headers = [(header::CONTENT_TYPE, image.mime), (header::CACHE_CONTROL, "no-store")];
+
+  Ok((StatusCode::OK, headers, image.bytes).into_response())
+}

@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["link"]
+members = ["link", "service"]
 exclude = ["app", "src-tauri"]
 
 [workspace.package]

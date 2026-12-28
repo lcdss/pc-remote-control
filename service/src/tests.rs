@@ -1,0 +1,269 @@
+use std::{net::SocketAddr, path::PathBuf, sync::Arc, time::Duration};
+
+use futures_util::{SinkExt, StreamExt};
+use serde_json::{Value, json};
+use tokio::{
+  net::TcpStream,
+  sync::oneshot,
+  time::{Instant, timeout},
+};
+use tokio_tungstenite::{
+  MaybeTlsStream, WebSocketStream, connect_async,
+  tungstenite::{self, Message, client::IntoClientRequest},
+};
+
+use crate::{Server, pc::Action, pretend::PretendPc, state::State};
+
+const PATIENCE: Duration = Duration::from_secs(5);
+
+struct TestPc {
+  server: Arc<Server>,
+  pc: Arc<PretendPc>,
+  address: SocketAddr,
+}
+
+struct Device(WebSocketStream<MaybeTlsStream<TcpStream>>);
+
+async fn test_pc(name: &str) -> TestPc {
+  let dir = test_dir(name);
+  let state = Arc::new(State::default());
+  let pc = PretendPc::new(state.clone());
+  let server = Server::new(&dir, state, pc.clone()).unwrap();
+  let (ready, is_ready) = oneshot::channel();
+  // The server doesn't tell which port it got, so the test picks a free one
+  let address = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap();
+  let running = server.clone().run(address, move || ready.send(()).unwrap());
+  tokio::spawn(async { running.await.unwrap() });
+  is_ready.await.unwrap();
+
+  TestPc { server, pc, address }
+}
+
+fn test_dir(name: &str) -> PathBuf {
+  std::env::temp_dir().join(format!("pc-remote-service-{}", std::process::id())).join(name)
+}
+
+impl TestPc {
+  async fn try_connect(&self, app: &str, attempt: u64, key: &str) -> Result<Device, u16> {
+    let url = format!("ws://{}/socket?app={app}&attempt={attempt}&device=Phone", self.address);
+    let mut request = url.into_client_request().unwrap();
+    request.headers_mut().insert("Authorization", format!("Bearer {key}").parse().unwrap());
+
+    match connect_async(request).await {
+      Ok((socket, _)) => Ok(Device(socket)),
+      Err(tungstenite::Error::Http(response)) => Err(response.status().as_u16()),
+      Err(err) => panic!("{err}"),
+    }
+  }
+
+  async fn connect(&self) -> Device {
+    let mut device = self.try_connect("app", 1, &self.server.auth.key()).await.ok().unwrap();
+    // The full state comes first
+    device.until("devices").await;
+    device
+  }
+}
+
+impl Device {
+  /// Nothing once the connection ends, with its close code.
+  async fn receive(&mut self) -> Result<Value, Option<u16>> {
+    loop {
+      match timeout(PATIENCE, self.0.next()).await.expect("nothing arrived") {
+        Some(Ok(Message::Text(text))) => {
+          let event: Value = serde_json::from_str(&text).unwrap();
+
+          if event["type"] != "alive" {
+            return Ok(event);
+          }
+        }
+        Some(Ok(Message::Close(frame))) => return Err(frame.map(|frame| frame.code.into())),
+        Some(Ok(_)) => {}
+        Some(Err(_)) | None => return Err(None),
+      }
+    }
+  }
+
+  async fn until(&mut self, kind: &str) -> Value {
+    loop {
+      let event = self.receive().await.unwrap();
+
+      if event["type"] == kind {
+        return event["data"].clone();
+      }
+    }
+  }
+
+  async fn close_code(&mut self) -> Option<u16> {
+    loop {
+      if let Err(code) = self.receive().await {
+        return code;
+      }
+    }
+  }
+
+  async fn send(&mut self, id: u64, kind: &str, data: Value) {
+    let request = json!({ "id": id, "type": kind, "data": data });
+    self.0.send(Message::text(request.to_string())).await.unwrap();
+  }
+
+  async fn ask(&mut self, kind: &str, data: Value) -> Value {
+    self.send(1, kind, data).await;
+    self.until("answer").await
+  }
+}
+
+#[tokio::test]
+async fn only_the_current_key_connects() {
+  let pc = test_pc("key").await;
+  let key = pc.server.auth.key();
+
+  assert_eq!(pc.try_connect("app", 1, "wrong").await.err(), Some(401));
+  assert!(pc.try_connect("app", 1, &key).await.is_ok());
+
+  pc.server.auth.reset().unwrap();
+
+  assert_eq!(pc.try_connect("app", 2, &key).await.err(), Some(401));
+}
+
+#[tokio::test]
+async fn an_answer_comes_after_the_state_it_changed() {
+  let pc = test_pc("order").await;
+  let mut device = pc.connect().await;
+
+  device.send(7, "volume", json!(65)).await;
+
+  let state = device.receive().await.unwrap();
+  let answer = device.receive().await.unwrap();
+
+  assert_eq!((&state["type"], &state["data"]["volume"]), (&json!("sound"), &json!(65)));
+  assert_eq!(answer, json!({ "type": "answer", "data": { "id": 7 } }));
+}
+
+#[tokio::test]
+async fn a_request_that_changes_nothing_is_still_answered() {
+  let pc = test_pc("same").await;
+  let mut device = pc.connect().await;
+
+  assert_eq!(device.ask("volume", json!(40)).await, json!({ "id": 1 }));
+}
+
+#[tokio::test]
+async fn a_refusal_tells_why() {
+  let pc = test_pc("refusal").await;
+  let mut device = pc.connect().await;
+  pc.pc.refuse(true);
+
+  assert_eq!(device.ask("mute", json!(true)).await["error"], "The PC said no");
+  assert_eq!(device.ask("volume", json!(101)).await["error"], "Volume out of bounds");
+}
+
+#[tokio::test]
+async fn a_slow_monitor_holds_back_only_monitors() {
+  let pc = test_pc("lanes").await;
+  let mut device = pc.connect().await;
+  let monitor = |brightness: u8| json!({ "id": "m1", "change": { "brightness": brightness } });
+  pc.pc.delay(Duration::from_millis(300));
+  let start = Instant::now();
+
+  device.send(1, "monitor", monitor(10)).await;
+  device.send(2, "monitor", monitor(20)).await;
+  device.send(3, "player", json!({ "name": "vlc", "command": "pause" })).await;
+
+  let mut answers = Vec::new();
+  while answers.len() < 3 {
+    answers.push(device.until("answer").await["id"].as_u64().unwrap());
+  }
+
+  assert_eq!(answers.last(), Some(&2));
+  assert!(start.elapsed() >= Duration::from_millis(600));
+  assert_eq!(pc.server.state.monitors.borrow()[0].brightness, 20);
+}
+
+#[tokio::test]
+async fn an_accepted_request_finishes_without_its_device() {
+  let pc = test_pc("gone").await;
+  let mut device = pc.connect().await;
+  pc.pc.delay(Duration::from_millis(100));
+  let mut sound = pc.server.state.sound.subscribe();
+
+  device.send(1, "volume", json!(12)).await;
+  while pc.pc.log().is_empty() {
+    tokio::task::yield_now().await;
+  }
+  drop(device);
+
+  timeout(PATIENCE, sound.changed()).await.unwrap().unwrap();
+  assert_eq!(sound.borrow().as_ref().unwrap().volume, 12);
+}
+
+#[tokio::test]
+async fn a_newer_connection_replaces_the_older_one() {
+  let pc = test_pc("replace").await;
+  let key = pc.server.auth.key();
+  let mut older = pc.connect().await;
+  let mut newer = pc.try_connect("app", 3, &key).await.ok().unwrap();
+
+  assert_eq!(older.close_code().await, Some(4002));
+  assert_eq!(newer.until("devices").await.as_array().unwrap().len(), 1);
+  // Gave up on it before the third one, but it only arrives now
+  assert_eq!(pc.try_connect("app", 2, &key).await.err(), Some(409));
+  assert!(newer.ask("mute", json!(true)).await["error"].is_null());
+}
+
+#[tokio::test]
+async fn resetting_gives_the_window_the_new_key_before_the_end() {
+  let pc = test_pc("reset").await;
+  let mut window = pc.connect().await;
+
+  let key = window.ask("resetAccess", Value::Null).await["value"].clone();
+
+  assert_eq!(key, pc.server.auth.key());
+  assert_eq!(window.close_code().await, Some(4001));
+}
+
+#[tokio::test]
+async fn only_the_pc_itself_can_pair_devices() {
+  let pc = test_pc("window").await;
+  let request = r#"{"id":1,"type":"startPairing"}"#;
+
+  let from_phone = crate::requests::start(&pc.server, request, false).unwrap().await;
+  let from_window = crate::requests::start(&pc.server, request, true).unwrap().await;
+
+  assert!(from_phone.error.is_some());
+  assert_eq!(from_window.value.unwrap()["code"].as_str().unwrap().len(), 6);
+}
+
+#[tokio::test]
+async fn a_preset_applies_its_sound_and_the_monitors_that_are_there() {
+  let pc = test_pc("preset").await;
+  let mut device = pc.connect().await;
+  let preset = json!({
+    "name": "Movie",
+    "monitors": { "m1": { "brightness": 5 }, "gone": { "power": false } },
+    "sound": { "volume": 30 },
+  });
+
+  device.send(1, "createPreset", preset).await;
+  let id = device.until("presets").await[0]["id"].clone();
+  device.until("answer").await;
+
+  assert_eq!(device.ask("applyPreset", id).await, json!({ "id": 1 }));
+  assert_eq!(pc.server.state.monitors.borrow()[0].brightness, 5);
+  assert_eq!(pc.server.state.sound.borrow().as_ref().unwrap().volume, 30);
+  assert!(
+    pc.pc.log().iter().any(|action| matches!(action, Action::Monitor { id, .. } if id == "gone"))
+  );
+}
+
+#[tokio::test]
+async fn a_renamed_input_shows_until_its_name_is_cleared() {
+  let pc = test_pc("inputs").await;
+  let mut device = pc.connect().await;
+  let rename = |name: &str| json!({ "monitor": "m1", "code": 17, "name": name });
+
+  device.send(1, "renameInput", rename("Xbox")).await;
+  assert_eq!(device.until("monitors").await[0]["inputs"][1]["name"], "Xbox");
+
+  device.send(2, "renameInput", rename("")).await;
+  assert_eq!(device.until("monitors").await[0]["inputs"][1]["name"], "HDMI-1");
+}

@@ -3,6 +3,7 @@ mod command;
 mod display;
 mod error;
 mod handlers;
+mod live;
 pub mod network;
 
 use std::{io::Result, sync::Arc};
@@ -17,6 +18,8 @@ use actix_web::{
 use tauri::AppHandle;
 
 use auth::{require_key, Auth};
+use handlers::{media_player, system};
+use live::Live;
 
 struct AppState {
   tauri: AppHandle,
@@ -25,11 +28,17 @@ struct AppState {
 pub const PORT: u16 = 1111;
 
 pub async fn init(tauri: AppHandle, auth: Arc<Auth>) -> Result<()> {
+  let live = web::Data::from(Live::start(tauri.clone()));
   let app_data = web::Data::new(AppState { tauri });
   let auth = web::Data::from(auth);
 
   let http_server = HttpServer::new(move || {
-    App::new().app_data(app_data.clone()).app_data(auth.clone()).wrap(cors()).configure(routes)
+    App::new()
+      .app_data(app_data.clone())
+      .app_data(auth.clone())
+      .app_data(live.clone())
+      .wrap(cors())
+      .configure(routes)
   })
   .bind(("0.0.0.0", PORT))
   .expect("failed to bind address")
@@ -62,23 +71,24 @@ fn routes(config: &mut ServiceConfig) {
   config
     .route("/", web::get().to(HttpResponse::Ok))
     .service(handlers::pairing::pair)
+    .service(web::scope("/events").wrap(from_fn(require_key)).service(handlers::events::events))
     .service(
       web::scope("/system")
         .wrap(from_fn(require_key))
-        .service(handlers::system::execute_command)
-        .service(handlers::system::cancel_command)
-        .service(handlers::system::schedules)
-        .service(handlers::system::get_volume)
-        .service(handlers::system::change_volume)
-        .service(handlers::system::switch_display_source)
-        .service(handlers::system::get_display_brightness)
-        .service(handlers::system::change_display_brightness),
+        .service(system::execute_command)
+        .service(system::cancel_command)
+        .service(system::schedules)
+        .service(system::get_volume)
+        .service(system::change_volume)
+        .service(system::switch_display_source)
+        .service(system::get_display_brightness)
+        .service(system::change_display_brightness),
     )
     .service(
       web::scope("/media-players")
         .wrap(from_fn(require_key))
-        .service(handlers::media_player::list)
-        .service(handlers::media_player::execute_action),
+        .service(media_player::list)
+        .service(media_player::execute_action),
     );
 }
 

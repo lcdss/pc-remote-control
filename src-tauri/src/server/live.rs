@@ -1,0 +1,168 @@
+use std::{sync::Arc, thread, time::Duration};
+
+use dbus::blocking::Connection;
+use serde::Serialize;
+use tauri::AppHandle;
+use tauri_plugin_shell::{process::CommandEvent, ShellExt};
+use tokio::sync::watch;
+
+use super::{
+  error::ApiError,
+  handlers::{
+    media_player::{read_players, Player},
+    system::{read_schedules, read_volume, SystemSchedule},
+  },
+};
+
+const RESYNC_INTERVAL: Duration = Duration::from_secs(5);
+const RETRY_DELAY: Duration = Duration::from_secs(3);
+/// Players send several signals for a single change.
+const SIGNAL_BURST: Duration = Duration::from_millis(50);
+
+const PLAYER_SIGNALS: [&str; 3] = [
+  "type='signal',interface='org.freedesktop.DBus.Properties',member='PropertiesChanged',\
+   path='/org/mpris/MediaPlayer2'",
+  "type='signal',interface='org.mpris.MediaPlayer2.Player',member='Seeked',\
+   path='/org/mpris/MediaPlayer2'",
+  "type='signal',sender='org.freedesktop.DBus',member='NameOwnerChanged',\
+   arg0namespace='org.mpris.MediaPlayer2'",
+];
+
+#[derive(Serialize)]
+#[serde(tag = "type", content = "data", rename_all = "lowercase")]
+pub enum Event<'a> {
+  Players(&'a [Player]),
+  Volume(Option<u8>),
+  Schedules(&'a [SystemSchedule]),
+}
+
+/// The state every connected client sees. Publishing an equal value notifies nobody.
+pub struct Live {
+  tauri: AppHandle,
+  pub players: watch::Sender<Vec<Player>>,
+  pub volume: watch::Sender<Option<u8>>,
+  pub schedules: watch::Sender<Vec<SystemSchedule>>,
+}
+
+impl Live {
+  pub fn start(tauri: AppHandle) -> Arc<Self> {
+    let live = Arc::new(Self {
+      tauri,
+      players: watch::Sender::default(),
+      volume: watch::Sender::default(),
+      schedules: watch::Sender::default(),
+    });
+
+    let players = live.clone();
+    thread::spawn(move || players.watch_players());
+    tokio::spawn(live.clone().watch_volume());
+    tokio::spawn(live.clone().resync_schedules());
+
+    live
+  }
+
+  pub async fn refresh_all(self: &Arc<Self>) {
+    let live = self.clone();
+    let players = tokio::task::spawn_blocking(move || live.refresh_players());
+
+    let _ = tokio::join!(players, self.refresh_volume(), self.refresh_schedules());
+  }
+
+  pub async fn refresh_schedules(&self) {
+    publish(&self.schedules, read_schedules(&self.tauri).await);
+  }
+
+  async fn refresh_volume(&self) {
+    publish(&self.volume, read_volume(&self.tauri).await.map(Some));
+  }
+
+  fn refresh_players(&self) {
+    publish(&self.players, read_players());
+  }
+
+  fn has_clients(&self) -> bool {
+    self.players.receiver_count() > 0
+  }
+
+  fn watch_players(&self) {
+    loop {
+      if let Err(err) = self.listen_to_players() {
+        eprintln!("Lost the media player signals: {err}");
+      }
+
+      thread::sleep(RETRY_DELAY);
+    }
+  }
+
+  fn listen_to_players(&self) -> Result<(), dbus::Error> {
+    let connection = Connection::new_session()?;
+
+    for rule in PLAYER_SIGNALS {
+      connection.add_match_no_cb(rule)?;
+    }
+
+    loop {
+      // Also wakes up without a signal, because playing doesn't report the position
+      connection.channel().blocking_pop_message(RESYNC_INTERVAL)?;
+      thread::sleep(SIGNAL_BURST);
+      while connection.channel().blocking_pop_message(Duration::ZERO)?.is_some() {}
+
+      if self.has_clients() {
+        self.refresh_players();
+      }
+    }
+  }
+
+  async fn watch_volume(self: Arc<Self>) {
+    loop {
+      if let Err(err) = self.listen_to_volume().await {
+        eprintln!("Lost the volume events: {err}");
+      }
+
+      tokio::time::sleep(RETRY_DELAY).await;
+    }
+  }
+
+  async fn listen_to_volume(&self) -> Result<(), ApiError> {
+    let command = self.tauri.shell().command("pactl").arg("subscribe").env("LC_ALL", "C");
+    let (mut events, _child) = command.spawn()?;
+
+    while let Some(event) = events.recv().await {
+      let CommandEvent::Stdout(line) = event else {
+        continue;
+      };
+      let line = String::from_utf8_lossy(&line);
+      // "on server" is the default sink changing
+      let changes_volume = line.contains("on sink #") || line.contains("on server");
+
+      if changes_volume && self.has_clients() {
+        self.refresh_volume().await;
+      }
+    }
+
+    Err(ApiError::Internal("pactl subscribe exited".into()))
+  }
+
+  async fn resync_schedules(self: Arc<Self>) {
+    loop {
+      tokio::time::sleep(RESYNC_INTERVAL).await;
+
+      if self.has_clients() {
+        self.refresh_schedules().await;
+      }
+    }
+  }
+}
+
+fn publish<T: PartialEq>(sender: &watch::Sender<T>, value: Result<T, ApiError>) {
+  match value {
+    Ok(value) => {
+      sender.send_if_modified(|current| {
+        let changed = *current != value;
+        *current = value;
+        changed
+      });
+    }
+    Err(err) => eprintln!("Failed to refresh the live state: {err}"),
+  }
+}

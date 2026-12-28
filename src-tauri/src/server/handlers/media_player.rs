@@ -6,9 +6,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::server::error::ApiError;
 
-#[derive(Serialize)]
+#[derive(PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
-struct Player {
+pub struct Player {
   id: String,
   name: String,
   bus_name: String,
@@ -46,6 +46,10 @@ struct Player {
 
 #[get("")]
 async fn list() -> Result<HttpResponse, ApiError> {
+  Ok(HttpResponse::Ok().json(read_players()?))
+}
+
+pub fn read_players() -> Result<Vec<Player>, ApiError> {
   let players = PlayerFinder::new()?.find_all()?;
 
   let data = players.iter().filter_map(|player| {
@@ -90,7 +94,7 @@ async fn list() -> Result<HttpResponse, ApiError> {
     })
   });
 
-  Ok(HttpResponse::Ok().json(data.collect::<Vec<Player>>()))
+  Ok(data.collect())
 }
 
 #[derive(Debug, Deserialize)]

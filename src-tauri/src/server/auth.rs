@@ -16,6 +16,8 @@ use actix_web::{
   Error, ResponseError,
 };
 
+use tokio::sync::watch;
+
 use super::error::ApiError;
 
 const CODE_LIFETIME: Duration = Duration::from_secs(120);
@@ -30,7 +32,7 @@ struct Pairing {
 /// Holds the key shared by every paired device and the code that hands it out.
 pub struct Auth {
   path: PathBuf,
-  key: Mutex<String>,
+  key: watch::Sender<String>,
   pairing: Mutex<Option<Pairing>>,
 }
 
@@ -43,19 +45,24 @@ impl Auth {
       Err(err) => return Err(err),
     };
 
-    Ok(Self { path, key: Mutex::new(key), pairing: Mutex::new(None) })
+    Ok(Self { path, key: watch::Sender::new(key), pairing: Mutex::new(None) })
   }
 
   pub fn key(&self) -> String {
-    lock(&self.key).clone()
+    self.key.borrow().clone()
+  }
+
+  /// Notifies when the key is replaced.
+  pub fn subscribe(&self) -> watch::Receiver<String> {
+    self.key.subscribe()
   }
 
   /// Replaces the key, so every paired device has to pair again.
   pub fn reset(&self) -> io::Result<()> {
-    let mut key = lock(&self.key);
+    let key = create_key(&self.path)?;
 
-    *key = create_key(&self.path)?;
     lock(&self.pairing).take();
+    self.key.send_replace(key);
 
     Ok(())
   }

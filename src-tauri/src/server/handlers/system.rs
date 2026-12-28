@@ -18,6 +18,7 @@ use crate::server::{
   command::run,
   display::{detect_monitors, read_brightness},
   error::ApiError,
+  live::Live,
   AppState,
 };
 
@@ -63,7 +64,12 @@ struct ExecuteCommandPayload {
 
 #[post("/state/{action:poweroff|reboot|suspend}")]
 async fn execute_command(
-  (action, payload, data): (Path<String>, Json<ExecuteCommandPayload>, Data<AppState>),
+  (action, payload, data, live): (
+    Path<String>,
+    Json<ExecuteCommandPayload>,
+    Data<AppState>,
+    Data<Live>,
+  ),
 ) -> ApiResult {
   let delay = payload.delay;
   let delay_arg = format!("+{delay}");
@@ -73,29 +79,34 @@ async fn execute_command(
     "reboot" => run(&data.tauri, "shutdown", &["--reboot", &delay_arg]).await?,
     _ if delay > 0 => {
       schedule_suspend(data.tauri.clone(), delay);
+      live.refresh_schedules().await;
       return Ok(HttpResponse::Ok().finish());
     }
     _ => suspend(&data.tauri).await?,
   };
 
+  live.refresh_schedules().await;
   println!("{action} command executed successfully!");
   Ok(HttpResponse::Ok().finish())
 }
 
 #[get("/state/{action:poweroff|reboot|suspend}/cancel")]
-async fn cancel_command((action, data): (Path<String>, Data<AppState>)) -> ApiResult {
+async fn cancel_command(
+  (action, data, live): (Path<String>, Data<AppState>, Data<Live>),
+) -> ApiResult {
   if action.as_str() == "suspend" {
     cancel_pending_suspend();
   } else {
     run(&data.tauri, "shutdown", &["-c"]).await?;
   }
 
+  live.refresh_schedules().await;
   println!("Command {action} cancelled successfully!");
   Ok(HttpResponse::Ok().finish())
 }
 
-#[derive(Debug, Serialize)]
-struct SystemSchedule {
+#[derive(Debug, PartialEq, Serialize)]
+pub struct SystemSchedule {
   action: String,
   #[serde(skip_serializing_if = "Option::is_none")]
   date: Option<String>,
@@ -106,7 +117,7 @@ async fn schedules(data: Data<AppState>) -> ApiResult {
   Ok(HttpResponse::Ok().json(read_schedules(&data.tauri).await?))
 }
 
-async fn read_schedules(tauri: &AppHandle) -> Result<Vec<SystemSchedule>, ApiError> {
+pub async fn read_schedules(tauri: &AppHandle) -> Result<Vec<SystemSchedule>, ApiError> {
   let output = tauri.shell().command("shutdown").arg("--show").output().await?;
 
   if !output.status.success() {
@@ -145,12 +156,15 @@ struct GlobalVolume {
 
 #[get("/volume")]
 async fn get_volume(data: Data<AppState>) -> ApiResult {
-  let text = run(&data.tauri, "pactl", &["get-sink-volume", DEFAULT_SINK]).await?;
-  let value = regex_captures!(r#"(\d+)%"#, &text)
-    .and_then(|(_, value)| value.parse().ok())
-    .ok_or_else(|| ApiError::Internal("Unexpected pactl output".into()))?;
+  Ok(HttpResponse::Ok().json(GlobalVolume { value: read_volume(&data.tauri).await? }))
+}
 
-  Ok(HttpResponse::Ok().json(GlobalVolume { value }))
+pub async fn read_volume(tauri: &AppHandle) -> Result<u8, ApiError> {
+  let text = run(tauri, "pactl", &["get-sink-volume", DEFAULT_SINK]).await?;
+
+  regex_captures!(r#"(\d+)%"#, &text)
+    .and_then(|(_, value)| value.parse().ok())
+    .ok_or_else(|| ApiError::Internal("Unexpected pactl output".into()))
 }
 
 #[post("/volume")]

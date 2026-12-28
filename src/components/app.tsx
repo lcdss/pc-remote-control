@@ -6,12 +6,14 @@ import { Connect } from "./connect";
 import { Pair } from "./pair";
 import { PcOff } from "./pc-off";
 import { Phone } from "./phone";
-import { SheetHost } from "./ui";
+import { closeSheetWhen, SheetHost } from "./ui";
 import { Window } from "./window";
 
 export function App() {
   const [isChangingAddress, setChangingAddress] = createSignal(false);
   const changeAddress = () => setChangingAddress(true);
+
+  closeSheetWhen(() => !connection()?.key);
 
   return (
     <div data-shell={isLocal ? "window" : "phone"}>
@@ -40,6 +42,8 @@ function Remote(props: { connection: Connection; onChangeAddress: () => void }) 
   };
   const isDown = () => sentDown() !== null || status().name === "unreachable";
   const reason = () => sentDown()?.action ?? lostTo();
+
+  closeSheetWhen(isDown);
 
   return (
     <Switch fallback={<Phone connection={props.connection} onChangeAddress={props.onChangeAddress} />}>

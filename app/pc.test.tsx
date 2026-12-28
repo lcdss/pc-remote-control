@@ -39,6 +39,18 @@ test("a monitor's sheet follows its power and input", async () => {
   await app.waitFor("Rename inputs");
 });
 
+test("a refused input stays unmarked", async () => {
+  const app = await openPcTab();
+  await app.press("LG UltraFine");
+  await control("refuse", true);
+
+  await app.press("HDMI-2");
+  await app.waitFor("That didn't work: The PC said no");
+
+  expect(app.accessibility("role:radio[HDMI-2]")?.checked).toBe("false");
+  expect(app.accessibility("role:radio[DisplayPort-1]")?.checked).toBe("true");
+});
+
 test("an input gets a name, and an empty one gives back its own", async () => {
   const app = await openPcTab();
 

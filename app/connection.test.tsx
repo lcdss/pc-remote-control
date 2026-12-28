@@ -21,6 +21,20 @@ test("a phone connects, pairs and shows the players", async () => {
   expect(JSON.parse(app.storage().connection).name).toBe("Phone");
 });
 
+test("a wrong code can be typed again", async () => {
+  const app = await openOnPhone({ connection: JSON.stringify({ address: PC_ADDRESS, name: "Phone" }) });
+  const code = String(await control("pair"));
+
+  await app.type("label:Pairing code", code === "000000" ? "000001" : "000000");
+  await app.press("Pair");
+  await app.waitFor("Wrong or expired code. Get a new one on the PC and try again.");
+
+  await app.clear("label:Pairing code");
+  await app.type("label:Pairing code", code);
+  await app.press("Pair");
+  await app.waitFor("Sintel");
+});
+
 test("a rejected key leads back to pairing", async () => {
   const connection = { address: PC_ADDRESS, key: "old", name: "Phone" };
   const app = await openOnPhone({ connection: JSON.stringify(connection) });

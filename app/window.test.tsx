@@ -78,3 +78,14 @@ test("only the window asks before it turns off the last monitor", async () => {
   await app.waitFor("label:Turn on DELL S2721DGF");
   expect(app.shows("Turn off DELL S2721DGF?")).toBe(false);
 });
+
+test("the wheel moves a slider and sends once", async () => {
+  const app = await openWindow();
+
+  for (let turn = 0; turn < 3; turn += 1) {
+    await app.wheel("role:adjustable[PC volume]", { y: -50 });
+  }
+
+  await app.wait(500);
+  expect(await control("log")).toEqual([{ sound: { volume: 43 } }]);
+});

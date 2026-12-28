@@ -79,7 +79,10 @@ impl Server {
     let address = listener.local_addr()?;
     let discovery = UdpSocket::bind(address)?;
     let server = self.clone();
-    thread::spawn(move || discovery::answer_devices(&discovery, || server.auth.key()));
+    thread::spawn(move || {
+      let is_pairing = || server.auth.is_pairing(Instant::now());
+      discovery::answer_devices(&discovery, || server.auth.key(), is_pairing);
+    });
 
     on_ready();
 

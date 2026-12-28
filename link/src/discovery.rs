@@ -8,6 +8,8 @@ use hmac::{Hmac, KeyInit, Mac};
 use sha2::Sha256;
 
 const QUESTION: &[u8] = b"pc-remote-control?";
+/// From a device without the key, which a PC only answers while it shows a pairing code.
+const PAIRING_QUESTION: &[u8] = b"pc-remote-control-pairing?";
 const NONCE_LENGTH: usize = 16;
 const SIGNATURE_LENGTH: usize = 32;
 const TIMEOUT: Duration = Duration::from_secs(2);
@@ -18,14 +20,46 @@ pub fn find_pc(key: &str, port: u16) -> io::Result<Option<String>> {
   ask(key, (Ipv4Addr::BROADCAST, port).into(), TIMEOUT)
 }
 
+/// Looks on the local network for PCs that show a pairing code, and gives their addresses. Nothing
+/// proves who answers: the code does that. Blocks until the time is up.
+pub fn find_pairable(port: u16) -> io::Result<Vec<String>> {
+  ask_pairable((Ipv4Addr::BROADCAST, port).into(), TIMEOUT)
+}
+
+fn ask_pairable(target: SocketAddr, timeout: Duration) -> io::Result<Vec<String>> {
+  let mut found = Vec::new();
+
+  // The PC answers from the port it serves
+  question(PAIRING_QUESTION, target, timeout, |nonce, answer, pc| {
+    if answer == nonce && !found.contains(&pc.to_string()) {
+      found.push(pc.to_string());
+    }
+
+    None::<()>
+  })?;
+  found.sort();
+
+  Ok(found)
+}
+
 /// The key never leaves this device. Whoever answers has to prove it knows the key too.
 fn ask(key: &str, target: SocketAddr, timeout: Duration) -> io::Result<Option<String>> {
+  question(QUESTION, target, timeout, |nonce, answer, _| verify(key, nonce, answer))
+}
+
+/// Takes answers until one settles the question or the time is up.
+fn question<T>(
+  text: &[u8],
+  target: SocketAddr,
+  timeout: Duration,
+  mut take: impl FnMut(&[u8], &[u8], SocketAddr) -> Option<T>,
+) -> io::Result<Option<T>> {
   let mut nonce = [0; NONCE_LENGTH];
   getrandom::fill(&mut nonce)?;
 
   let socket = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0))?;
   socket.set_broadcast(true)?;
-  socket.send_to(&[QUESTION, &nonce].concat(), target)?;
+  socket.send_to(&[text, &nonce].concat(), target)?;
 
   let deadline = Instant::now() + timeout;
   let mut buffer = [0; 128];
@@ -39,12 +73,12 @@ fn ask(key: &str, target: SocketAddr, timeout: Duration) -> io::Result<Option<St
 
     socket.set_read_timeout(Some(remaining))?;
 
-    let Ok(length) = socket.recv(&mut buffer) else {
+    let Ok((length, pc)) = socket.recv_from(&mut buffer) else {
       continue;
     };
 
-    if let Some(address) = verify(key, &nonce, &buffer[..length]) {
-      return Ok(Some(address));
+    if let Some(settled) = take(&nonce, &buffer[..length], pc) {
+      return Ok(Some(settled));
     }
   }
 }
@@ -67,27 +101,40 @@ fn signer(key: &str, nonce: &[u8], address: &[u8]) -> Hmac<Sha256> {
 
 /// Answers the devices looking for this PC, for as long as the program runs. The socket's port is
 /// the one the answers give.
-pub fn answer_devices(socket: &UdpSocket, key: impl Fn() -> String) {
+pub fn answer_devices(socket: &UdpSocket, key: impl Fn() -> String, is_pairing: impl Fn() -> bool) {
   loop {
-    if let Err(err) = answer_next(socket, &key()) {
+    if let Err(err) = answer_next(socket, &key, &is_pairing) {
       eprintln!("Failed to answer a device looking for this PC: {err}");
       std::thread::sleep(Duration::from_secs(1));
     }
   }
 }
 
-fn answer_next(socket: &UdpSocket, key: &str) -> io::Result<()> {
+fn answer_next(
+  socket: &UdpSocket,
+  key: impl Fn() -> String,
+  is_pairing: impl Fn() -> bool,
+) -> io::Result<()> {
   let mut buffer = [0; 64];
   let (length, device) = socket.recv_from(&mut buffer)?;
-  let nonce = buffer[..length].strip_prefix(QUESTION);
+  let nonce_of =
+    |question| buffer[..length].strip_prefix(question).filter(|nonce| nonce.len() == NONCE_LENGTH);
 
-  let Some(nonce) = nonce.filter(|nonce| nonce.len() == NONCE_LENGTH) else {
+  if let Some(nonce) = nonce_of(PAIRING_QUESTION) {
+    if is_pairing() {
+      socket.send_to(nonce, device)?;
+    }
+
+    return Ok(());
+  }
+
+  let Some(nonce) = nonce_of(QUESTION) else {
     return Ok(());
   };
 
   let port = socket.local_addr()?.port();
   let address = format!("{}:{port}", address_facing(device)?);
-  let signature = signer(key, nonce, address.as_bytes()).finalize().into_bytes();
+  let signature = signer(&key(), nonce, address.as_bytes()).finalize().into_bytes();
   socket.send_to(&[&signature, address.as_bytes()].concat(), device)?;
 
   Ok(())
@@ -110,7 +157,7 @@ mod tests {
   fn ask_a_pc_with_key(pc_key: &'static str) -> (u16, Option<String>) {
     let pc = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
     let target = pc.local_addr().unwrap();
-    std::thread::spawn(move || answer_next(&pc, pc_key));
+    std::thread::spawn(move || answer_next(&pc, || pc_key.into(), || false));
 
     (target.port(), ask("key", target, Duration::from_millis(300)).unwrap())
   }
@@ -121,5 +168,21 @@ mod tests {
 
     assert_eq!(found, Some(format!("127.0.0.1:{port}")));
     assert_eq!(ask_a_pc_with_key("another key").1, None);
+  }
+  /// The port the PC listens on, and the addresses the device found.
+  fn look_for_a_pc(is_pairing: bool) -> (u16, Vec<String>) {
+    let pc = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let target = pc.local_addr().unwrap();
+    std::thread::spawn(move || answer_next(&pc, || "key".into(), || is_pairing));
+
+    (target.port(), ask_pairable(target, Duration::from_millis(300)).unwrap())
+  }
+
+  #[test]
+  fn a_new_device_finds_only_a_pc_that_is_pairing() {
+    let (port, found) = look_for_a_pc(true);
+
+    assert_eq!(found, [format!("127.0.0.1:{port}")]);
+    assert!(look_for_a_pc(false).1.is_empty());
   }
 }

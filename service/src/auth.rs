@@ -66,6 +66,11 @@ impl Auth {
     Ok(code)
   }
 
+  /// Whether a code is waiting to be typed.
+  pub fn is_pairing(&self, now: Instant) -> bool {
+    lock(&self.pairing).as_ref().is_some_and(|pairing| now < pairing.expires_at)
+  }
+
   /// Exchanges a pairing code for the key. A code works once.
   pub fn redeem(&self, code: &str, now: Instant) -> Option<String> {
     let mut slot = lock(&self.pairing);

@@ -19,6 +19,13 @@ pub struct Local {
   pub unit: Option<&'static str>,
 }
 
+/// Where devices look for the PC. Tests look for a pretend one.
+pub fn search_port(variant: &Variant) -> u16 {
+  let test = env::var(TEST_ADDRESS).ok().and_then(|address| address.parse::<SocketAddr>().ok());
+
+  test.map_or(variant.port, |address| address.port())
+}
+
 impl Local {
   /// A development build only reaches a pretend PC, named by the environment. Otherwise a test
   /// would control the real one.

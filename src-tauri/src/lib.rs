@@ -1,5 +1,6 @@
 #[cfg(target_os = "linux")]
 mod desktop;
+mod discovery;
 #[cfg(target_os = "linux")]
 mod server;
 #[cfg(target_os = "linux")]
@@ -8,7 +9,8 @@ mod wake;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-  let builder = tauri::Builder::default().invoke_handler(tauri::generate_handler![wake::wake]);
+  let builder = tauri::Builder::default()
+    .invoke_handler(tauri::generate_handler![discovery::find_pc, wake::wake]);
 
   #[cfg(target_os = "linux")]
   let builder = builder
@@ -20,6 +22,7 @@ pub fn run() {
       desktop::local_connection,
       desktop::start_pairing,
       desktop::reset_access,
+      discovery::find_pc,
       wake::wake,
     ])
     .on_window_event(tray::hide_on_close)

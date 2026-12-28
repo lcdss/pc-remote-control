@@ -1,7 +1,33 @@
-import { useState } from "react";
-import { type Connection, isLocal, type WakeTarget, wake } from "../connection";
+import { useEffect, useState } from "react";
+import { type Connection, findPc, getConnection, isLocal, setConnection, type WakeTarget, wake } from "../connection";
 import { isTauriMobile } from "../utils";
 import { Button } from "./ui";
+
+const SEARCH_INTERVAL = 5_000;
+
+/** Follows the PC when the router gives it another address. */
+function usePcSearch(connection: Connection) {
+  useEffect(() => {
+    const { address, key } = connection;
+
+    if (!isTauriMobile || !key) {
+      return;
+    }
+
+    const search = async () => {
+      const found = await findPc(key).catch(console.error);
+
+      if (found && found !== address && getConnection() === connection) {
+        setConnection({ ...connection, address: found });
+      }
+    };
+
+    search();
+    const timer = setInterval(search, SEARCH_INTERVAL);
+
+    return () => clearInterval(timer);
+  }, [connection]);
+}
 
 interface UnreachableProps {
   connection: Connection;
@@ -11,6 +37,8 @@ interface UnreachableProps {
 export function Unreachable({ connection, onChangeAddress }: UnreachableProps) {
   const [message, setMessage] = useState(`Server can't be reached at ${connection.address}`);
   const target = connection.wake;
+
+  usePcSearch(connection);
 
   const onWake = async (target: WakeTarget) => {
     try {

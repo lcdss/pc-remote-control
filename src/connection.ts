@@ -56,6 +56,11 @@ export function wake({ mac, broadcast }: WakeTarget) {
   return invoke<void>("wake", { mac, broadcast });
 }
 
+/** Finds this device's PC on the local network, wherever its address is now. */
+export function findPc(key: string) {
+  return invoke<string | null>("find_pc", { key });
+}
+
 export function startPairing() {
   return invoke<PairingCode>("start_pairing");
 }

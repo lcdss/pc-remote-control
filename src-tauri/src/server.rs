@@ -8,7 +8,7 @@ mod monitors;
 pub mod network;
 pub mod settings;
 
-use std::{any::Any, io::Result, sync::Arc, time::Duration};
+use std::{any::Any, io::Result, sync::Arc, thread, time::Duration};
 
 use actix_cors::Cors;
 use actix_web::{
@@ -21,6 +21,9 @@ use actix_web::{
 use socket2::SockRef;
 use tauri::AppHandle;
 
+use crate::discovery;
+pub use crate::discovery::PORT;
+
 use auth::{require_key, Auth};
 use handlers::{media_player, presets, system};
 use live::Live;
@@ -30,14 +33,20 @@ struct AppState {
   tauri: AppHandle,
 }
 
-pub const PORT: u16 = 1111;
 /// How long a device that lost its network still counts as connected.
 const UNACKNOWLEDGED_TIMEOUT: Duration = Duration::from_secs(20);
 
 pub async fn init(tauri: AppHandle, auth: Arc<Auth>, settings: Settings) -> Result<()> {
   let live = web::Data::from(Live::start(tauri.clone(), settings));
   let app_data = web::Data::new(AppState { tauri });
+  let discovery_auth = auth.clone();
   let auth = web::Data::from(auth);
+
+  thread::spawn(move || {
+    if let Err(err) = discovery::answer_devices(|| discovery_auth.key()) {
+      eprintln!("Devices won't find this PC if its address changes: {err}");
+    }
+  });
 
   let http_server = HttpServer::new(move || {
     App::new()

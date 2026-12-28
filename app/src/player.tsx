@@ -77,16 +77,16 @@ function Cover(props: CoverProps) {
   );
 }
 
-export function Artwork(props: { player: Player }) {
+export function Artwork(props: { player: Player; isCompact: boolean }) {
   return (
     <Cover
       player={props.player}
       isWhole
       hasLabel
-      class="w-full rounded-[6px] bg-card"
+      class="w-full"
       fallback={
-        <View class="aspect-square w-full items-center justify-center gap-2 rounded-[6px] bg-card">
-          <Icon name="music-note" size={56} color="muted-foreground" />
+        <View class="aspect-square w-full items-center justify-center gap-2">
+          <Icon name="music-note" size={props.isCompact ? 40 : 56} color="muted-foreground" />
           <Text class="text-[13px] text-muted-foreground">No artwork</Text>
         </View>
       }
@@ -116,57 +116,61 @@ function formatRate(rate: number) {
 }
 
 /** Everything about the player that isn't its transport. */
-export function PlayerKeys(props: { player: Player; class: string }) {
+export function PlayerKeys(props: { player: Player; isCompact: boolean }) {
   const { id, name } = props.player;
   const volume = () => (props.player.canControl && props.player.hasVolume ? props.player.volume : undefined);
   const rate = () =>
     props.player.canControl && props.player.canSetPlaybackRate ? props.player.playbackRate : undefined;
+  const look = () =>
+    props.isCompact ? "grow basis-[45%] rounded-none px-1" : "flex-1 justify-start rounded-none px-2.5";
+  /** Two columns leave no room for icons. */
+  const icon = (name: IconName) => (props.isCompact ? undefined : name);
   const screen = () => (props.player.fullscreen ? "Exit full" : "Full screen");
 
   return (
     <>
       <If when={volume() !== undefined}>
         <Key
-          icon={volumeIcon(volume() ?? 0)}
+          icon={icon(volumeIcon(volume() ?? 0))}
           label={`${id} volume, ${volume()}%`}
           text={`Volume ${volume()}%`}
-          class={props.class}
+          class={look()}
           onPress={() => openSheet(`${id} volume`, () => <PlayerVolume name={name} />)}
         />
       </If>
       <If when={rate() !== undefined}>
         <Key
-          icon="speed"
+          icon={icon("speed")}
           label={`Playback speed, ${formatRate(rate() ?? 1)}`}
           text={`Speed ${formatRate(rate() ?? 1)}`}
-          class={props.class}
+          class={look()}
           onPress={() => openSheet("Playback speed", () => <PlayerRate name={name} />)}
         />
       </If>
       <If when={props.player.canSetFullscreen}>
         <Key
-          icon={props.player.fullscreen ? "fullscreen-exit" : "fullscreen"}
+          icon={icon(props.player.fullscreen ? "fullscreen-exit" : "fullscreen")}
           label={screen()}
           text={screen()}
-          class={props.class}
+          class={look()}
           onPress={() => send(name, "fullscreen")}
         />
       </If>
       <If when={props.player.canRaise}>
         <Key
-          icon="center-focus-weak"
+          icon={icon("center-focus-weak")}
           label="Show the player on the PC"
           text="Show on PC"
-          class={props.class}
+          class={look()}
           onPress={() => send(name, "raise")}
         />
       </If>
       <If when={props.player.canQuit}>
         <Key
-          icon="close"
+          icon={icon("close")}
           label={`Quit ${id}`}
           text="Quit"
-          class={props.class}
+          class={look()}
           onPress={() => openSheet(`Quit ${id}?`, () => <QuitPlayer name={name} />)}
         />
       </If>

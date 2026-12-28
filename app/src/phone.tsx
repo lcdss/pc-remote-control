@@ -1,16 +1,14 @@
-import { computed, effect, Scroll, signal, Text, View, windowSize } from "nsh";
+import { computed, effect, Scroll, signal, Text, View } from "nsh";
 import { Button as BaseButton } from "nsh/base";
 import { BackHandler } from "nsh/mobile";
 import { type Connection, connection } from "./connection";
 import { PcTab } from "./pc-tab";
 import { Artwork, OtherPlayers, PlayerKeys, PlayerSeek, PlayerText, Transport } from "./player";
 import { players, sound } from "./remote";
+import { isCompact } from "./screen";
 import { MuteKey, VolumeFader } from "./sound";
 import { changeTheme, THEMES, theme } from "./theme";
 import { Button, Choices, closeSheet, Icon, type IconName, Key, openSheet } from "./ui";
-
-/** Shorter screens get smaller art, so Play stays visible. */
-const COMPACT_BELOW = 680;
 
 const TABS: Record<Tab, { label: string; icon: IconName }> = {
   media: { label: "Media", icon: "music-note" },
@@ -21,7 +19,6 @@ type Tab = "media" | "pc";
 
 /** Kept while the PC is off, so the remote comes back where it was. */
 const tab = signal<Tab>("media");
-const isCompact = () => windowSize().height < COMPACT_BELOW;
 
 export function Phone(props: { onChangeAddress: () => void }) {
   // Android itself closes a sheet, and leaves the app from Media
@@ -143,7 +140,7 @@ function TabKey(props: { name: Tab }) {
       class={`flex-1 flex-row items-center justify-center gap-2 rounded-(--radius) focus-visible:ring-[3px] focus-visible:ring-ring ${isCompact() ? "min-h-11" : "min-h-[52px]"}`}
     >
       <Icon name={TABS[props.name].icon} size={24} color={isCurrent() ? "ring" : "muted-foreground"} />
-      <Text class={isCurrent() ? "font-bold text-foreground" : "font-medium text-muted-foreground"}>
+      <Text class={isCurrent() ? "font-bold text-foreground" : "text-muted-foreground"}>
         {TABS[props.name].label}
       </Text>
     </BaseButton>
@@ -182,13 +179,13 @@ function MediaTab() {
         {(player) => (
           <View class={isCompact() ? "gap-2" : "gap-3"}>
             <View class="flex-row gap-3">
-              <View class={isCompact() ? "w-[120px]" : "flex-1"}>
-                <Artwork player={player()} />
+              <View class={`justify-center overflow-hidden rounded-[6px] bg-card ${isCompact() ? "w-[120px]" : "flex-1"}`}>
+                <Artwork player={player()} isCompact={isCompact()} />
               </View>
               <View
-                class={`gap-0.5 overflow-hidden rounded-(--radius) ${isCompact() ? "flex-1" : "w-32"}`}
+                class={`gap-0.5 overflow-hidden rounded-(--radius) ${isCompact() ? "flex-1 flex-row flex-wrap" : "w-32"}`}
               >
-                <PlayerKeys player={player()} class="flex-1 justify-start rounded-none px-2.5" />
+                <PlayerKeys player={player()} isCompact={isCompact()} />
               </View>
             </View>
             <PlayerText player={player()} isCompact={isCompact()} />

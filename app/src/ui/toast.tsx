@@ -4,7 +4,7 @@ import { Icon } from "./icon";
 
 export function Toast() {
   return (
-    <View class="pointer-events-none absolute inset-x-4 top-0 mt-[calc(env(safe-area-inset-top)+76px)] items-center">
+    <View class="pointer-events-none absolute inset-x-4 top-0 mt-[calc(env(safe-area-inset-top)+68px)] items-center">
       <If when={message()}>
         {(message) => (
           <View

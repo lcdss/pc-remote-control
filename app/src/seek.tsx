@@ -86,7 +86,7 @@ export function Seek(props: { player: Player }) {
         class="h-11 justify-center rounded-[6px] focus-visible:ring-[3px] focus-visible:ring-ring"
       >
         <View class="h-1.5 rounded-full bg-track" />
-        <View class="absolute left-0 h-1.5 rounded-full bg-ring" style={{ width: thumb() + THUMB / 2 }} />
+        <View class="absolute left-0 h-1.5 rounded-full bg-foreground" style={{ width: thumb() + THUMB / 2 }} />
         <View class="absolute rounded-full bg-foreground" style={{ left: thumb(), width: THUMB, height: THUMB }} />
       </View>
       <View class="-mt-2 flex-row justify-between">

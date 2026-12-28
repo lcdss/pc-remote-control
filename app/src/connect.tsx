@@ -3,18 +3,23 @@ import logoDark from "../assets/logo-dark.svg";
 import logoLight from "../assets/logo-light.svg";
 import { pair } from "./commands";
 import { type Connection, connection, DEFAULT_PORT, normalizeAddress, setConnection } from "./connection";
+import { isCompact } from "./screen";
 import { Button, Field } from "./ui";
 
 const ADDRESS = /^\s*(https?:\/\/)?[\w.-]+(:\d+)?\/?\s*$/;
 const CODE = /^\d{6}$/;
 
 function FormPage(props: { title: string; intro: string; children?: JSX.Element }) {
+  const logoSize = () => (isCompact() ? 32 : 44);
+
   return (
     <Scroll class="flex-1">
-      <View class="w-full max-w-[560px] gap-8 self-center px-5 pt-6 pb-[calc(env(keyboard-inset-height)+24px)]">
+      <View
+        class={`w-full max-w-[560px] self-center px-5 pb-[calc(env(keyboard-inset-height)+24px)] ${isCompact() ? "gap-4 pt-1" : "gap-8 pt-6"}`}
+      >
         <View class="flex-row items-center gap-3">
-          <Image src={colorScheme() === "dark" ? logoDark : logoLight} style={{ width: 44, height: 44 }} />
-          <Text class="text-xl font-semibold text-foreground">PC Remote Control</Text>
+          <Image src={colorScheme() === "dark" ? logoDark : logoLight} style={{ width: logoSize(), height: logoSize() }} />
+          <Text class={`font-semibold text-foreground ${isCompact() ? "text-base" : "text-xl"}`}>PC Remote Control</Text>
         </View>
         <View class="gap-2">
           <Text role="header" class="text-[30px] font-bold leading-[1.2] tracking-[-0.015em] text-foreground">

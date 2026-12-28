@@ -1,5 +1,6 @@
 import { Text, View } from "nsh";
 import { Input, type InputProps } from "nsh/base";
+import { isCompact } from "../screen";
 
 interface FieldProps {
   label: string;
@@ -18,10 +19,12 @@ interface FieldProps {
 const LOOKS = {
   text: "h-14 text-lg",
   mono: "h-14 font-mono text-lg",
-  code: "h-[72px] text-center text-[36px] font-semibold tracking-[0.28em]",
+  code: "text-center text-[36px] font-semibold tracking-[0.28em]",
 };
 
 export function Field(props: FieldProps) {
+  const codeHeight = () => (isCompact() ? "h-[60px]" : "h-[72px]");
+
   return (
     <View class="gap-2">
       <Text class="font-semibold text-foreground">{props.label}</Text>
@@ -36,7 +39,7 @@ export function Field(props: FieldProps) {
         autoFocus={props.autoFocus ?? false}
         autoCapitalize="none"
         autoCorrect={false}
-        class={`rounded-(--radius) border bg-card px-4 text-foreground placeholder:text-placeholder focus:border-ring ${LOOKS[props.look ?? "text"]} ${props.error ? "border-ring" : "border-field-line"}`}
+        class={`rounded-(--radius) border bg-card px-4 text-foreground placeholder:text-placeholder focus:border-ring ${LOOKS[props.look ?? "text"]} ${props.look === "code" ? codeHeight() : ""} ${props.error ? "border-ring" : "border-field-line"}`}
       />
       <If when={props.help}>
         <Text class="text-[13px] text-muted-foreground">{props.help}</Text>

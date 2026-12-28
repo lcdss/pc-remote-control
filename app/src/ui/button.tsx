@@ -29,7 +29,7 @@ export function Button(props: ButtonProps) {
 }
 
 interface KeyProps {
-  icon: IconName;
+  icon?: IconName;
   label: string;
   variant?: "plain" | "play" | "quiet";
   size?: number;
@@ -69,7 +69,9 @@ export function Key(props: KeyProps) {
         "hover:bg-key-hover active:bg-key-hover": variant() === "quiet",
       }}
     >
-      <Icon name={props.icon} size={props.size} color={props.iconColor ?? color()} />
+      <If when={props.icon}>
+        {(icon) => <Icon name={icon()} size={props.size} color={props.iconColor ?? color()} />}
+      </If>
       <If when={props.text}>
         <Text class={`shrink truncate text-[13px] font-semibold text-${color()}`}>{props.text}</Text>
       </If>

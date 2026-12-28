@@ -1,0 +1,8 @@
+# The oldest system the package supports, so its programs run on newer ones too
+FROM ubuntu:24.04
+RUN apt-get update \
+  && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+    build-essential ca-certificates clang curl dpkg-dev file libgtk-4-dev pkg-config qemu-user \
+  && rm -rf /var/lib/apt/lists/*
+ENV RUSTUP_HOME=/rust CARGO_HOME=/cargo PATH=/cargo/bin:/nsh/bin:$PATH
+RUN curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain 1.101.0

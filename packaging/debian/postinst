@@ -1,0 +1,14 @@
+#!/bin/sh
+set -e
+
+if [ "$1" = configure ] && [ -n "$2" ]; then
+  # An update. Only restarts where it runs
+  deb-systemd-invoke --user daemon-reload || true
+  deb-systemd-invoke --user try-restart pc-remote-control.service || true
+elif [ "$1" = configure ]; then
+  cat <<EOF
+To start PC Remote Control with the PC, as your own user:
+  systemctl --user enable --now pc-remote-control.service
+  loginctl enable-linger
+EOF
+fi

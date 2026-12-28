@@ -14,6 +14,21 @@
     }
   },
   "theme": "theme.json",
+  "store": {
+    "locales": {
+      "en-US": {
+        "subtitle": "Control your PC from your phone",
+        "description": "Controls this PC's media players, sound, monitors and power from its own window or from an Android phone on the same network. The phone can also turn the PC on.",
+        "keywords": "remote,media,volume,monitor,brightness,power"
+      }
+    },
+    "linux": {
+      "license": "GPL-3.0-or-later",
+      "developer": "Lucas Cândido",
+      "homepage": "https://github.com/lcdss/pc-remote-control",
+      "categories": ["Utility"]
+    }
+  },
   "window": {
     "title": "PC Remote Control",
     "defaultSize": {

@@ -1,0 +1,19 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: PC Remote Control
+Source: https://github.com/lcdss/pc-remote-control
+Comment: THIRD_PARTY.md has the licenses of what the programs carry from others.
+
+Files: *
+Copyright: 2024-2026 Lucas Cândido
+License: GPL-3.0-or-later
+ This program is free software: you can redistribute it and/or modify it under
+ the terms of the GNU General Public License as published by the Free Software
+ Foundation, either version 3 of the License, or (at your option) any later
+ version.
+ .
+ This program is distributed in the hope that it will be useful, but WITHOUT ANY
+ WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
+ PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ .
+ The full text is in /usr/share/common-licenses/GPL-3 on Debian, and in
+ /usr/share/licenses/spdx/GPL-3.0-or-later.txt on Arch Linux.

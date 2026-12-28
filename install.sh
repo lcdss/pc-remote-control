@@ -34,5 +34,7 @@ ln -sfn "window-files/${name// /}" "$apps/window"
 
 mkdir -p "$launchers" "$icons"
 cp "$package/$id.png" "$icons/"
+# GNOME Shell only looks for new icons once the theme's own folder changes
+touch "${icons%/256x256/apps}"
 sed "s|^Exec=.*|Exec=\"$apps/window\"|" "$package/$id.desktop" > "$launchers/$id.desktop"
 echo "Installed the window at $apps/window"

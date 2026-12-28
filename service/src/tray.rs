@@ -19,13 +19,13 @@ const GOODBYE: Duration = Duration::from_millis(200);
 enum Choice {
   /// With the token that lets the window come forward.
   Open(Option<String>),
-  StartAtLogin(bool),
+  StartWithPc(bool),
   Quit,
 }
 
 struct AppTray {
   id: &'static str,
-  starts_at_login: bool,
+  starts_with_pc: bool,
   choices: mpsc::UnboundedSender<Choice>,
 }
 
@@ -54,7 +54,7 @@ impl Tray for AppTray {
   }
 
   fn menu(&self) -> Vec<MenuItem<Self>> {
-    let starts_at_login = self.starts_at_login;
+    let starts_with_pc = self.starts_with_pc;
 
     vec![
       StandardItem {
@@ -64,10 +64,10 @@ impl Tray for AppTray {
       }
       .into(),
       CheckmarkItem {
-        label: "Start at login".into(),
-        checked: starts_at_login,
+        label: "Start with the PC".into(),
+        checked: starts_with_pc,
         activate: Box::new(move |tray: &mut Self, _| {
-          tray.choose(Choice::StartAtLogin(!starts_at_login));
+          tray.choose(Choice::StartWithPc(!starts_with_pc));
         }),
         ..Default::default()
       }
@@ -85,10 +85,10 @@ impl Tray for AppTray {
 /// Shows the icon and follows its menu. The PC stays controllable without it.
 pub async fn show(variant: &'static Variant, server: Arc<Server>) {
   let (choices, mut chosen) = mpsc::unbounded_channel();
-  let starts_at_login = systemd::starts_at_login(variant).await;
-  let tray = AppTray { id: variant.id, starts_at_login, choices };
+  let starts_with_pc = systemd::starts_with_pc(variant).await;
+  let tray = AppTray { id: variant.id, starts_with_pc, choices };
 
-  // At login the desktop can take longer than this service, and the icon shows up once it's there
+  // The icon shows up with every desktop that starts, long after this service
   let handle = match tray.assume_sni_available(true).spawn().await {
     Ok(handle) => handle,
     Err(err) => {
@@ -100,7 +100,7 @@ pub async fn show(variant: &'static Variant, server: Arc<Server>) {
   while let Some(choice) = chosen.recv().await {
     match choice {
       Choice::Open(token) => window::open(variant, &server, token).await,
-      Choice::StartAtLogin(starts) => change_start(variant, &handle, starts).await,
+      Choice::StartWithPc(starts) => change_start(variant, &handle, starts).await,
       Choice::Quit => {
         server.say_goodbye();
         sleep(GOODBYE).await;
@@ -111,10 +111,10 @@ pub async fn show(variant: &'static Variant, server: Arc<Server>) {
 }
 
 async fn change_start(variant: &Variant, handle: &Handle<AppTray>, starts: bool) {
-  if let Err(err) = systemd::set_start_at_login(variant, starts).await {
-    eprintln!("Failed to change start at login: {err}");
+  if let Err(err) = systemd::set_start_with_pc(variant, starts).await {
+    eprintln!("Failed to change whether it starts with the PC: {err}");
   }
 
-  let starts_at_login = systemd::starts_at_login(variant).await;
-  handle.update(|tray| tray.starts_at_login = starts_at_login).await;
+  let starts_with_pc = systemd::starts_with_pc(variant).await;
+  handle.update(|tray| tray.starts_with_pc = starts_with_pc).await;
 }

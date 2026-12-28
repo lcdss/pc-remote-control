@@ -22,6 +22,8 @@ export CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS:-4}
 
 cargo build --release --package service
 ./target/release/pc-remote-service install "$id"
+# Starts the user's services with the PC. Otherwise they wait for the login
+loginctl enable-linger
 
 (cd app && nsh package --target linux --id "$id" --name "$name")
 

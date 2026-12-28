@@ -17,6 +17,8 @@ On the PC, which needs `ddcutil` and `pactl`:
 systemctl --user enable --now pc-remote-control.service
 ```
 
+The service starts with the PC, before the login: `install.sh` turns on lingering for the user (`loginctl enable-linger`). Until someone logs in, the phone only sees that the PC is on.
+
 For Android, signed with the key named in `~/.android/pc-remote-control.properties`:
 
 ```sh

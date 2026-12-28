@@ -26,6 +26,12 @@ pub async fn install(variant: &Variant) -> io::Result<()> {
   replace(&program, |temporary| fs::copy(env::current_exe()?, temporary).map(drop))?;
   replace(&units.join(variant.unit), |temporary| fs::write(temporary, unit(variant, &program)))?;
   systemctl(&["daemon-reload"]).await?;
+
+  if starts_with_pc(variant).await {
+    // The link of an earlier version can hang from another target
+    systemctl(&["--quiet", "reenable", variant.unit]).await?;
+  }
+
   println!("Installed {} and {}", program.display(), variant.unit);
 
   Ok(())
@@ -46,8 +52,6 @@ fn unit(variant: &Variant, program: &Path) -> String {
   format!(
     "[Unit]
 Description=PC Remote Control
-PartOf=graphical-session.target
-After=graphical-session.target
 
 [Service]
 Type=notify
@@ -56,14 +60,14 @@ Restart=on-failure
 RestartSec=2
 
 [Install]
-WantedBy=graphical-session.target
+WantedBy=default.target
 ",
     program = program.display(),
     id = variant.id,
   )
 }
 
-pub async fn starts_at_login(variant: &Variant) -> bool {
+pub async fn starts_with_pc(variant: &Variant) -> bool {
   let status = Command::new("systemctl")
     .args(["--user", "--quiet", "is-enabled", variant.unit])
     .status()
@@ -72,7 +76,7 @@ pub async fn starts_at_login(variant: &Variant) -> bool {
   status.is_ok_and(|status| status.success())
 }
 
-pub async fn set_start_at_login(variant: &Variant, starts: bool) -> io::Result<()> {
+pub async fn set_start_with_pc(variant: &Variant, starts: bool) -> io::Result<()> {
   systemctl(&["--quiet", if starts { "enable" } else { "disable" }, variant.unit]).await
 }
 

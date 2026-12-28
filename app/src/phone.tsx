@@ -101,7 +101,7 @@ function ConnectionSheet(props: { connection: Connection; onChangeAddress: () =>
 export function ThemeSheet() {
   return (
     <View class="gap-2">
-      <Choices options={THEMES} value={theme()} onChange={changeTheme} />
+      <Choices label="Theme" options={THEMES} value={theme()} onChange={changeTheme} />
       <Text class="text-[13px] text-muted-foreground">System matches this device's light or dark setting.</Text>
     </View>
   );

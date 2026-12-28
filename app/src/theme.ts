@@ -1,8 +1,12 @@
 import { setColorScheme, signal, Storage } from "nsh";
 
-export const THEMES = { system: "System", light: "Light", dark: "Dark" };
+export type Theme = "system" | "light" | "dark";
 
-export type Theme = keyof typeof THEMES;
+export const THEMES: { value: Theme; label: string }[] = [
+  { value: "system", label: "System" },
+  { value: "light", label: "Light" },
+  { value: "dark", label: "Dark" },
+];
 
 const STORAGE_KEY = "theme";
 

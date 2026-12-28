@@ -4,7 +4,7 @@ import { connection, isLocal, readLocalConnection, startService } from "./connec
 import { PcOff, ServiceGone } from "./pc-off";
 import { Phone } from "./phone";
 import { downReason, followRemote, status } from "./remote";
-import { Button, closeSheetWhen, SheetHost, Toast } from "./ui";
+import { Button, closeSheetWhen, isSheetOpen, SheetHost, Toast } from "./ui";
 
 export function App() {
   return (
@@ -13,7 +13,9 @@ export function App() {
     >
       {isLocal ? <Local /> : <Paired />}
       <SheetHost />
-      <Toast />
+      <If when={!isSheetOpen()}>
+        <Toast />
+      </If>
     </View>
   );
 }

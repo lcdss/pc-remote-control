@@ -6,6 +6,7 @@ const RING = "focus-visible:ring-[3px] focus-visible:ring-ring";
 
 interface ButtonProps {
   label: string;
+  icon?: IconName;
   variant?: "primary" | "plain" | "quiet";
   onPress: () => void;
 }
@@ -23,6 +24,7 @@ export function Button(props: ButtonProps) {
         "hover:bg-key-hover": props.variant === "quiet",
       }}
     >
+      <If when={props.icon}>{(icon) => <Icon name={icon()} color={isPrimary() ? "ink" : "foreground"} />}</If>
       <Text class={`text-center font-semibold ${isPrimary() ? "text-ink" : "text-foreground"}`}>{props.label}</Text>
     </BaseButton>
   );
@@ -64,7 +66,7 @@ export function Key(props: KeyProps) {
       class={`min-h-11 min-w-11 items-center justify-center rounded-(--radius) ${props.isStacked ? "gap-0.5" : "flex-row gap-2"} ${RING} ${props.class ?? ""}`}
       classList={{
         "bg-key hover:bg-key-hover active:bg-key-hover": variant() === "plain" && !props.isOn,
-        "bg-blush": props.isOn,
+        "border-2 border-selected-line bg-blush": props.isOn,
         "bg-signal hover:bg-signal-hover active:bg-signal-hover": variant() === "play",
         "hover:bg-key-hover active:bg-key-hover": variant() === "quiet",
       }}

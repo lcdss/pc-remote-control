@@ -62,6 +62,11 @@ export function SheetHost() {
   );
 }
 
+/** The main action, which stays in reach when a sheet scrolls. */
+export function SheetActions(props: { children?: JSX.Element }) {
+  return <View class="sticky bottom-0 z-10 -my-2 gap-2 bg-card py-2">{props.children}</View>;
+}
+
 function SheetPage() {
   return (
     <>
@@ -83,7 +88,7 @@ function SheetPage() {
           </Scroll>
         )}
       </If>
-      <Toast />
+      <Toast isInSheet />
     </>
   );
 }

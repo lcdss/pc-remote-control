@@ -3,6 +3,7 @@ import add from "../../assets/icons/add.svg";
 import bedtime from "../../assets/icons/bedtime.svg";
 import brightness6 from "../../assets/icons/brightness-6.svg";
 import centerFocusWeak from "../../assets/icons/center-focus-weak.svg";
+import check from "../../assets/icons/check.svg";
 import close from "../../assets/icons/close.svg";
 import computer from "../../assets/icons/computer.svg";
 import contrast from "../../assets/icons/contrast.svg";
@@ -33,6 +34,7 @@ const ICONS = {
   bedtime,
   "brightness-6": brightness6,
   "center-focus-weak": centerFocusWeak,
+  check,
   close,
   computer,
   contrast,

@@ -192,6 +192,12 @@ impl Connection {
         _ = alive.tick() => Some(message(&Event::Alive)),
       };
 
+      if let Some(action) = self.updates.take_going_down() {
+        // Fails when the device is already gone
+        let _ = self.socket.send(message(&Event::GoingDown(action))).await;
+        return self.end(Ending::GoingDown).await;
+      }
+
       // An answer never overtakes the state it's about
       let messages = self.updates.take(&self.server).into_iter().chain(last);
 
@@ -199,12 +205,6 @@ impl Connection {
         if self.socket.send(message).await.is_err() {
           return;
         }
-      }
-
-      if let Some(action) = self.updates.take_going_down() {
-        // Fails when the device is already gone
-        let _ = self.socket.send(message(&Event::GoingDown(action))).await;
-        return self.end(Ending::GoingDown).await;
       }
     }
   }

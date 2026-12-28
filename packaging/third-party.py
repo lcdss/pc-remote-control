@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Writes third-party.md: what the packages carry from others, with the licenses' texts.
+"""Writes the licenses that the packages carry: ours, and the ones of what they have from others.
 
 Reads the crates that cargo already downloaded. Usage: packaging/third-party.py
 """
@@ -123,7 +123,10 @@ def main():
         fence = "````"
         lines += ["", "For " + ", ".join(sorted(names)) + ":", "", fence + "text", text, fence]
 
-    (ROOT / "app/assets/licenses/third-party.md").write_text("\n".join(lines) + "\n")
+    folder = ROOT / "app/assets/licenses"
+    (folder / "third-party.md").write_text("\n".join(lines) + "\n")
+    # nsh only takes files from the app's own folder
+    (folder / "gpl-3.0.txt").write_text((ROOT / "LICENSE").read_text())
     print(f"{len(set(listed))} crates, {len(users)} texts")
 
 

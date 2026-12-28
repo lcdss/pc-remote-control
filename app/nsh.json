@@ -1,8 +1,8 @@
 {
   "name": "PC Remote Next",
   "id": "dev.lcss.pcremotecontrol.next",
-  "version": "0.2.0",
-  "build": 6,
+  "version": "0.3.0",
+  "build": 7,
   "nsh": "0.11.1",
   "singleInstance": true,
   "icon": {

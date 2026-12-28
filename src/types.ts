@@ -58,7 +58,7 @@ export type PlayerCommand =
 
 export interface SystemSchedule {
   action: SystemAction;
-  date: string;
+  date?: string;
 }
 
 export function isVolumeCommand(command: PlayerCommand): command is { type: "volume"; data: { volume: number } } {

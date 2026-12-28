@@ -1,6 +1,5 @@
-import useSWR from "swr";
-import { ping } from "../api";
 import { type Connection, isLocal, useConnection } from "../connection";
+import { useRemoteState } from "../events";
 import { Access } from "./access";
 import { Connect } from "./connect";
 import { DisplayBrightness } from "./display-brightness";
@@ -10,8 +9,6 @@ import { MediaPlayers } from "./media-players";
 import { Pair } from "./pair";
 import { Schedule } from "./schedule";
 import { Unreachable } from "./unreachable";
-
-const RETRY_INTERVAL = 3000;
 
 export function App() {
   const connection = useConnection();
@@ -28,20 +25,13 @@ export function App() {
 }
 
 function Remote({ connection }: { connection: Connection }) {
-  const { error, isLoading } = useSWR(["/", connection.address], ping, {
-    refreshInterval: 5000,
-    dedupingInterval: 5000,
-    // swr's own retry backs off for minutes, longer than the PC takes to boot
-    onErrorRetry: (_error, _key, _config, revalidate, options) => {
-      setTimeout(() => revalidate(options), RETRY_INTERVAL);
-    },
-  });
+  const { status, players, volume, schedules } = useRemoteState(connection);
 
-  if (isLoading) {
+  if (status === "connecting") {
     return <div className="p-2 text-white">Waiting for server...</div>;
   }
 
-  if (error) {
+  if (status === "unreachable") {
     return <Unreachable connection={connection} />;
   }
 
@@ -49,14 +39,14 @@ function Remote({ connection }: { connection: Connection }) {
     <div className="p-2 text-white">
       <h2 className="m-0 mb-2">System</h2>
       <div className="border-light-700 mb-5 border-1 border-solid p-2">
-        <Schedule />
+        <Schedule schedules={schedules} />
         <DisplayInputSource />
         <DisplayBrightness />
-        <GlobalVolume />
+        {volume !== null && <GlobalVolume value={volume} />}
       </div>
       <h2 className="m-0 mb-2">Media Players</h2>
       <div className="border-light-700 border-1 border-solid p-2">
-        <MediaPlayers />
+        <MediaPlayers players={players} />
       </div>
       {isLocal && (
         <>

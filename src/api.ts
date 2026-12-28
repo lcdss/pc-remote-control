@@ -5,9 +5,7 @@ import {
   isPositionCommand,
   isVolumeCommand,
   type PlayerCommand,
-  type PlayerInfo,
   type SystemAction,
-  type SystemSchedule,
 } from "./types";
 
 function client() {
@@ -23,10 +21,8 @@ function client() {
     hooks: {
       afterResponse: [
         ({ response }) => {
-          const isCurrentKey = getConnection()?.key === key;
-
-          if (response.status === 401 && address && isCurrentKey) {
-            setConnection({ address });
+          if (response.status === 401) {
+            forgetKey(key);
           }
         },
       ],
@@ -34,8 +30,29 @@ function client() {
   });
 }
 
-export function ping() {
-  return client().get("", { timeout: 2000 }).text();
+/** Goes back to pairing, unless the rejected key was already replaced. */
+function forgetKey(rejected?: string) {
+  const connection = getConnection();
+
+  if (connection && connection.key === rejected) {
+    setConnection({ address: connection.address });
+  }
+}
+
+export async function openEvents(signal: AbortSignal) {
+  const { address, key } = getConnection() ?? {};
+  // ky clones responses for its hooks, and the unread clone would buffer the endless stream
+  const response = await fetch(`http://${address}/events`, { signal, headers: { Authorization: `Bearer ${key}` } });
+
+  if (response.status === 401) {
+    forgetKey(key);
+  }
+
+  if (!response.ok) {
+    throw new Error(`Could not open the event stream: ${response.status}`);
+  }
+
+  return response;
 }
 
 export function pair({ code }: { code: string }) {
@@ -59,10 +76,6 @@ export function switchDisplayInputSource({ source }: { source: string }) {
   return client().post("system/display/source/switch", { json: { source } }).text();
 }
 
-export function getGlobalVolume() {
-  return client().get("system/volume").json<{ value: number }>();
-}
-
 export function changeGlobalVolume({ value }: { value: number }) {
   return client().post("system/volume", { json: { value } }).text();
 }
@@ -73,19 +86,6 @@ export function getDisplayBrightness() {
 
 export function changeDisplayBrightness({ value }: { value: number }) {
   return client().post("system/display/brightness", { json: { value } }).text();
-}
-
-export async function listSchedules() {
-  const data = await client().get("system/schedules").json<SystemSchedule[]>();
-
-  return data.map((item) => ({
-    ...item,
-    date: new Date(item.date).toLocaleString(),
-  }));
-}
-
-export function listMediaPlayers() {
-  return client().get("media-players").json<PlayerInfo[]>();
 }
 
 interface ExecuteMediaPlayerActionInput {

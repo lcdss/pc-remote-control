@@ -112,11 +112,6 @@ pub struct SystemSchedule {
   date: Option<String>,
 }
 
-#[get("/schedules")]
-async fn schedules(data: Data<AppState>) -> ApiResult {
-  Ok(HttpResponse::Ok().json(read_schedules(&data.tauri).await?))
-}
-
 pub async fn read_schedules(tauri: &AppHandle) -> Result<Vec<SystemSchedule>, ApiError> {
   let output = tauri.shell().command("shutdown").arg("--show").output().await?;
 
@@ -149,14 +144,9 @@ pub async fn read_schedules(tauri: &AppHandle) -> Result<Vec<SystemSchedule>, Ap
 
 const DEFAULT_SINK: &str = "@DEFAULT_SINK@";
 
-#[derive(Deserialize, Serialize)]
+#[derive(Deserialize)]
 struct GlobalVolume {
   value: u8,
-}
-
-#[get("/volume")]
-async fn get_volume(data: Data<AppState>) -> ApiResult {
-  Ok(HttpResponse::Ok().json(GlobalVolume { value: read_volume(&data.tauri).await? }))
 }
 
 pub async fn read_volume(tauri: &AppHandle) -> Result<u8, ApiError> {

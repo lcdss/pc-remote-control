@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use actix_web::{get, post, web, HttpResponse};
+use actix_web::{post, web, HttpResponse};
 use mpris::{PlaybackStatus, PlayerFinder};
 use serde::{Deserialize, Serialize};
 
@@ -42,11 +42,6 @@ pub struct Player {
   can_quit: bool,
   has_position: bool,
   has_volume: bool,
-}
-
-#[get("")]
-async fn list() -> Result<HttpResponse, ApiError> {
-  Ok(HttpResponse::Ok().json(read_players()?))
 }
 
 pub fn read_players() -> Result<Vec<Player>, ApiError> {

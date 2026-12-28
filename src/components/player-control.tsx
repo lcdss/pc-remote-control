@@ -1,13 +1,36 @@
+import { useEffect, useState } from "react";
 import { executeMediaPlayerAction } from "../api";
 import type { PlayerInfo } from "../types";
 import { isUrl } from "../utils";
 import { IconButton, PlaybackRateControl, PositionControl, VolumeControl } from "./ui";
+
+/** The server only reports the position when it changes unexpectedly. */
+function usePosition(info: PlayerInfo) {
+  const { status, position = 0, playbackRate = 1, length = 0 } = info;
+  const [elapsed, setElapsed] = useState(0);
+
+  useEffect(() => {
+    const startedAt = Date.now();
+    setElapsed(0);
+
+    if (info.status !== "playing") {
+      return;
+    }
+
+    const timer = setInterval(() => setElapsed((Date.now() - startedAt) / 1000), 1000);
+
+    return () => clearInterval(timer);
+  }, [info]);
+
+  return status === "playing" ? Math.min(position + elapsed * playbackRate, length) : position;
+}
 
 interface PlayerControlProps {
   info: PlayerInfo;
 }
 
 export function PlayerControl({ info }: PlayerControlProps) {
+  const position = usePosition(info);
   const artists = info.artists?.filter((artist) => artist.trim().length > 0) ?? [];
 
   return (
@@ -96,7 +119,7 @@ export function PlayerControl({ info }: PlayerControlProps) {
             {info.canControl && info.hasPosition && info.position !== undefined && info.length !== undefined && (
               <PositionControl
                 className="my-3"
-                value={info.position}
+                value={position}
                 max={info.length}
                 onChange={(value) =>
                   executeMediaPlayerAction({ command: { type: "position", data: { position: value } }, id: info.id })

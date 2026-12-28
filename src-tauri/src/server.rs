@@ -77,18 +77,13 @@ fn routes(config: &mut ServiceConfig) {
         .wrap(from_fn(require_key))
         .service(system::execute_command)
         .service(system::cancel_command)
-        .service(system::schedules)
-        .service(system::get_volume)
         .service(system::change_volume)
         .service(system::switch_display_source)
         .service(system::get_display_brightness)
         .service(system::change_display_brightness),
     )
     .service(
-      web::scope("/media-players")
-        .wrap(from_fn(require_key))
-        .service(media_player::list)
-        .service(media_player::execute_action),
+      web::scope("/media-players").wrap(from_fn(require_key)).service(media_player::execute_action),
     );
 }
 
@@ -130,10 +125,7 @@ mod tests {
     let key = auth.key();
 
     assert_eq!(status(&auth, TestRequest::get().uri(PROTECTED)).await, StatusCode::UNAUTHORIZED);
-    assert_eq!(
-      status(&auth, TestRequest::get().uri("/media-players")).await,
-      StatusCode::UNAUTHORIZED
-    );
+    assert_eq!(status(&auth, TestRequest::get().uri("/events")).await, StatusCode::UNAUTHORIZED);
     assert_eq!(status(&auth, with_key(&key)).await, StatusCode::NOT_FOUND);
 
     auth.reset().unwrap();

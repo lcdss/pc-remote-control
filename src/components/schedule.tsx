@@ -1,36 +1,21 @@
 import { useState } from "react";
-import useSWR from "swr";
-import { cancelSystemAction, executeSystemAction, listSchedules } from "../api";
+import { cancelSystemAction, executeSystemAction } from "../api";
+import type { SystemSchedule } from "../types";
 import { Button } from "./ui";
 
-export function Schedule() {
+export function Schedule({ schedules }: { schedules: SystemSchedule[] }) {
   const [delay, setDelay] = useState(1);
-  const { data, error, isLoading } = useSWR("/system/schedules", listSchedules, {
-    refreshInterval: 500,
-    dedupingInterval: 500,
-    errorRetryInterval: 500,
-  });
 
-  if (isLoading) {
-    return <div className="p-2 text-white">Loading schedules...</div>;
-  }
-
-  if (error) {
-    return <div className="p-2 text-white">Error: could not get system schedules</div>;
-  }
-
-  return data && data.length > 0 ? (
+  return schedules.length > 0 ? (
     <div>
-      {data.map((schedule) => (
+      {schedules.map((schedule) => (
         <div key={schedule.action} className="flex items-center justify-between">
           <div>
             System scheduled to <span className="font-bold text-rose-200">{schedule.action}</span>
-            {schedule.action === "suspend" ? (
-              ""
-            ) : (
+            {schedule.date && (
               <>
                 <span> at </span>
-                <span className="font-bold text-rose-200">{schedule.date}</span>
+                <span className="font-bold text-rose-200">{new Date(schedule.date).toLocaleString()}</span>
               </>
             )}
           </div>

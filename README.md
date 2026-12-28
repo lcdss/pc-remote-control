@@ -7,7 +7,7 @@ A desktop (linux) and mobile (android) app that allow you to turn on/off, restar
 - [x] Allow user to define hostname and port
 - [x] Add a simple auth solution to avoid unauthorized access
 - [x] Turn on the computer
-- [ ] Use WS/mpris events to increase
+- [x] Use WS/mpris events to increase
 - [x] Autostart the app on boot
 - [x] Start the desktop app hidden on system tray by default
 - [ ] Improve frontend design

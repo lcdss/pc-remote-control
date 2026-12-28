@@ -12,6 +12,7 @@ interface FieldProps {
   maxLength?: number;
   look?: "text" | "mono" | "code";
   autoFocus?: boolean;
+  selectTextOnFocus?: boolean;
   inputRef?: (input: InputRef) => void;
   onChange: (value: string) => void;
   onSubmit: () => void;
@@ -39,6 +40,7 @@ export function Field(props: FieldProps) {
         keyboardType={props.keyboard ?? "default"}
         maxLength={props.maxLength ?? 200}
         autoFocus={props.autoFocus ?? false}
+        selectTextOnFocus={props.selectTextOnFocus ?? false}
         autoCapitalize="none"
         autoCorrect={false}
         class={`rounded-(--radius) border bg-card px-4 text-foreground placeholder:text-placeholder focus:border-ring ${LOOKS[props.look ?? "text"]} ${props.look === "code" ? codeHeight() : ""} ${props.error ? "border-ring" : "border-field-line"}`}

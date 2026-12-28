@@ -70,6 +70,25 @@ test("a rejected key leads back to the search, and keeps the phone's name", asyn
   expect(JSON.parse(app.storage().connection).name).toBe("Phone");
 });
 
+test("a new name reaches the PC", async () => {
+  // Not the address of this PC itself, which only the window uses
+  const connection = { address: "192.168.77.1:18112", key: await control("key"), name: "Phone" };
+  const phone = await openOnPhone({ connection: JSON.stringify(connection) });
+  await phone.waitFor("Sintel");
+  const window = await openOnPc();
+  await window.waitFor("label:Devices, 1 connected");
+
+  await phone.press("Connected");
+  await phone.press("Rename this phone");
+  await phone.clear("label:Name");
+  await phone.type("label:Name", "Tablet");
+  await phone.press("Save name");
+  await phone.waitFor("Tablet");
+
+  await window.press("label:Devices, 1 connected");
+  await window.waitFor("Tablet");
+});
+
 test("the window connects by itself, and again after the connection drops", async () => {
   const app = await openOnPc();
   await app.waitFor("Sintel");

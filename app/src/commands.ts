@@ -64,6 +64,9 @@ async function request<T>(type: string) {
   }
 }
 
+/** Changes how the PC lists this device. */
+export const rename = (name: string) => run("rename", name);
+
 export interface ThisPc {
   name: string;
   /** Null without a network. */

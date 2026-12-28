@@ -55,6 +55,10 @@ export async function readLocalConnection() {
 /** What the PC calls this device. */
 export const deviceName = () => connection()?.name ?? DEFAULT_NAME;
 
+export function renameDevice(name: string) {
+  setConnection({ ...(connection() as Connection), name });
+}
+
 /** Keeps the name for the next pairing. */
 export function pairAgain() {
   const { address, name } = connection() as Connection;

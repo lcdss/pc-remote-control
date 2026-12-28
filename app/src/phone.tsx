@@ -1,7 +1,8 @@
 import { effect, Scroll, signal, Text, View } from "nsh";
 import { Button as BaseButton } from "nsh/base";
 import { BackHandler } from "nsh/mobile";
-import { type Connection, connection } from "./connection";
+import { rename } from "./commands";
+import { type Connection, connection, deviceName, renameDevice } from "./connection";
 import { PcTab } from "./pc-tab";
 import { Artwork, createCurrentPlayer, CurrentPlayer, OtherPlayers, PlayerKeys, PlayerSeek, PlayerText, Transport } from "./player";
 import { sound } from "./remote";
@@ -9,7 +10,7 @@ import { PendingSchedule, schedule } from "./schedule";
 import { isCompact } from "./screen";
 import { MuteKey, VolumeFader } from "./sound";
 import { ThemeKey } from "./theme-key";
-import { Button, closeSheet, Icon, type IconName, openSheet } from "./ui";
+import { Button, closeSheet, Field, Icon, type IconName, openSheet, SheetActions } from "./ui";
 
 const TABS: Record<Tab, { label: string; icon: IconName }> = {
   media: { label: "Media", icon: "music-note" },
@@ -55,7 +56,11 @@ export function Phone(props: { onChangeAddress: () => void }) {
 function Header(props: { onChangeAddress: () => void }) {
   const openConnection = () =>
     openSheet("Connection", () => (
-      <ConnectionSheet connection={connection() as Connection} onChangeAddress={props.onChangeAddress} />
+      <ConnectionSheet
+        connection={connection() as Connection}
+        onRename={() => openSheet("Rename this phone", () => <RenameSheet onDone={openConnection} />)}
+        onChangeAddress={props.onChangeAddress}
+      />
     ));
 
   return (
@@ -75,7 +80,13 @@ function Header(props: { onChangeAddress: () => void }) {
   );
 }
 
-function ConnectionSheet(props: { connection: Connection; onChangeAddress: () => void }) {
+interface ConnectionSheetProps {
+  connection: Connection;
+  onRename: () => void;
+  onChangeAddress: () => void;
+}
+
+function ConnectionSheet(props: ConnectionSheetProps) {
   const changeAddress = () => {
     closeSheet();
     props.onChangeAddress();
@@ -87,13 +98,55 @@ function ConnectionSheet(props: { connection: Connection; onChangeAddress: () =>
         <Text class="text-[13px] text-muted-foreground">Paired with</Text>
         <Text class="font-mono text-foreground">{props.connection.address}</Text>
       </View>
-      <If when={props.connection.name}>
-        <View class="gap-0.5">
-          <Text class="text-[13px] text-muted-foreground">Shown on the PC as</Text>
-          <Text class="font-bold text-foreground">{props.connection.name}</Text>
-        </View>
-      </If>
-      <Button label="Change address" onPress={changeAddress} />
+      <View class="gap-0.5">
+        <Text class="text-[13px] text-muted-foreground">Shown on the PC as</Text>
+        <Text class="font-bold text-foreground">{deviceName()}</Text>
+      </View>
+      <View class="gap-2">
+        <Button label="Rename this phone" onPress={props.onRename} />
+        <Button label="Change address" onPress={changeAddress} />
+      </View>
+    </>
+  );
+}
+
+function RenameSheet(props: { onDone: () => void }) {
+  const name = signal(deviceName());
+  const error = signal("");
+
+  const save = () => {
+    const next = name().trim();
+
+    if (!next) {
+      error.set("Give this phone a name.");
+      return;
+    }
+
+    renameDevice(next);
+    void rename(next);
+    props.onDone();
+  };
+
+  return (
+    <>
+      <Field
+        label="Name"
+        value={name()}
+        help="The PC shows it in Devices."
+        error={error()}
+        maxLength={40}
+        autoFocus
+        selectTextOnFocus
+        onChange={(text) => {
+          name.set(text);
+          error.set("");
+        }}
+        onSubmit={save}
+      />
+      <SheetActions>
+        <Button label="Save name" variant="primary" onPress={save} />
+        <Button label="Cancel" onPress={props.onDone} />
+      </SheetActions>
     </>
   );
 }

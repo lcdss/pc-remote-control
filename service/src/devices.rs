@@ -97,6 +97,11 @@ impl Devices {
     Ok(Presence { id, app, devices: self.clone(), replaced })
   }
 
+  /// Whether the window on this PC is connected.
+  pub fn has_window(&self) -> bool {
+    self.connected.borrow().iter().any(|device| device.address.is_none())
+  }
+
   fn current(&self) -> MutexGuard<'_, HashMap<String, Current>> {
     self.current.lock().unwrap_or_else(PoisonError::into_inner)
   }

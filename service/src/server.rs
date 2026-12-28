@@ -88,6 +88,16 @@ impl Server {
     axum::serve(listener.tap_io(|stream| drop_when_unreachable(stream)), routes).await
   }
 
+  pub fn has_window(&self) -> bool {
+    self.devices.has_window()
+  }
+
+  /// Tells every device that the service was closed on purpose.
+  pub fn say_goodbye(&self) {
+    // Fails when nobody is connected
+    let _ = self.endings.send(Ending::Quitting);
+  }
+
   fn routes(self: Arc<Self>) -> Router {
     Router::new()
       .route("/pair", post(pair))

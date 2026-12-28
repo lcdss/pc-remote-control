@@ -6,6 +6,10 @@ edition.workspace = true
 publish.workspace = true
 
 [[bin]]
+name = "pc-remote-service"
+path = "src/main.rs"
+
+[[bin]]
 name = "pretend-pc"
 required-features = ["pretend"]
 
@@ -16,6 +20,7 @@ pretend = []
 [dependencies]
 axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "query", "tokio", "ws"] }
 futures-util = "0.3.34"
+ksni = "0.4.0"
 getrandom = { version = "0.4.4", features = ["std"] }
 link = { path = "../link" }
 serde = { version = "1.0.218", features = ["derive"] }

@@ -34,4 +34,9 @@ impl Variant {
 
     Some(base.join(self.id))
   }
+
+  /// Holds the service's program and the window's.
+  pub fn install_dir(&self) -> Option<PathBuf> {
+    Some(env::home_dir()?.join(".local/apps").join(self.id))
+  }
 }

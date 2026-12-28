@@ -32,6 +32,8 @@ pub enum Ending {
   KeyReplaced = 4001,
   /// The same app connected again.
   Replaced = 4002,
+  /// The service was closed on purpose, so the window closes too.
+  Quitting = 4003,
   /// Without telling the device, like a lost network.
   #[cfg(any(test, feature = "pretend"))]
   Dropped = 0,

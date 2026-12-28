@@ -1,11 +1,12 @@
 import { signal, Text, View } from "nsh";
 import { Connect, Pair } from "./connect";
 import { connection, isLocal, readLocalConnection, startService } from "./connection";
-import { PcOff, ServiceGone } from "./pc-off";
+import { PcOff } from "./pc-off";
 import { Phone } from "./phone";
 import { downReason, followRemote, status } from "./remote";
 import { schedule } from "./schedule";
-import { Button, closeSheetWhen, isSheetOpen, SheetHost, Toast } from "./ui";
+import { closeSheetWhen, isSheetOpen, SheetHost, Toast } from "./ui";
+import { GoingDown, PcWindow, ServiceGone, ServiceStopped, WaitingForService } from "./window";
 
 export function App() {
   return (
@@ -21,8 +22,12 @@ export function App() {
   );
 }
 
-/** Below the header, and below a scheduled action to keep its Cancel readable. */
+/** On the phone below the header, and below a scheduled action to keep its Cancel readable. */
 function toastPlace() {
+  if (isLocal) {
+    return "bottom-32";
+  }
+
   return `top-0 ${schedule() ? "mt-[calc(env(safe-area-inset-top)+148px)]" : "mt-[calc(env(safe-area-inset-top)+68px)]"}`;
 }
 
@@ -44,41 +49,50 @@ function Paired() {
   );
 }
 
-/** Starts the service only when asked to. Otherwise Quit would start it again. */
+const startError = signal("");
+
+/** Only when the window opens or the user asks. Otherwise Quit would start it again. */
+async function start() {
+  startError.set("");
+
+  try {
+    await startService();
+    await readLocalConnection();
+  } catch (error) {
+    console.error(error);
+    startError.set(error instanceof Error ? error.message : String(error));
+  }
+}
+
 function Local() {
-  const error = signal("");
-
-  const start = async () => {
-    error.set("");
-
-    try {
-      await startService();
-      await readLocalConnection();
-    } catch (reason) {
-      console.error(reason);
-      error.set(reason instanceof Error ? reason.message : String(reason));
-    }
-  };
-
   void start();
 
   return (
-    <If when={connection()} else={<NotRunning error={error()} onStart={start} />}>
-      <Remote onChangeAddress={() => {}} />
+    <If when={!startError()} else={<ServiceStopped error={startError()} onStart={start} />}>
+      <If when={connection()} else={<WaitingForService />}>
+        <LocalRemote />
+      </If>
     </If>
   );
 }
 
-function NotRunning(props: { error: string; onStart: () => void }) {
+function LocalRemote() {
+  followRemote();
+  closeSheetWhen(() => status() === "unreachable");
+
   return (
-    <If when={props.error} else={<Connecting />}>
-      <View class="flex-1 justify-center gap-6 self-center p-6">
-        <Text role="header" class="text-[26px] font-bold text-foreground">
-          The service isn't running
-        </Text>
-        <Text class="text-muted-foreground">{props.error}</Text>
-        <Button label="Start" variant="primary" onPress={props.onStart} />
-      </View>
+    <If when={downReason()} else={<LocalControls />}>
+      {(action) => <GoingDown action={action()} />}
+    </If>
+  );
+}
+
+function LocalControls() {
+  return (
+    <If when={status() !== "connecting"} else={<WaitingForService />}>
+      <If when={status() === "connected"} else={<ServiceGone onStart={start} />}>
+        <PcWindow />
+      </If>
     </If>
   );
 }
@@ -89,15 +103,14 @@ function Remote(props: { onChangeAddress: () => void }) {
 
   return (
     <If when={status() !== "connecting"} else={<Connecting />}>
-      <If when={status() === "connected"} else={<Unreachable onChangeAddress={props.onChangeAddress} />}>
+      <If
+        when={status() === "connected"}
+        else={<PcOff reason={downReason()} onChangeAddress={props.onChangeAddress} />}
+      >
         <Phone onChangeAddress={props.onChangeAddress} />
       </If>
     </If>
   );
-}
-
-function Unreachable(props: { onChangeAddress: () => void }) {
-  return isLocal ? <ServiceGone /> : <PcOff reason={downReason()} onChangeAddress={props.onChangeAddress} />;
 }
 
 function Connecting() {

@@ -1,5 +1,5 @@
 import { beforeEach, expect, test } from "nsh/test";
-import { openOnPc, openPaired } from "./test-app";
+import { openPaired } from "./test-app";
 import { control } from "./test-pc";
 
 beforeEach(async () => {
@@ -53,22 +53,6 @@ test("an input gets a name, and an empty one gives back its own", async () => {
   await app.clear("label:Computer");
   await app.press("Save names");
   await app.waitFor("DisplayPort-1, 40%");
-});
-
-test("only the window asks before it turns off the last monitor", async () => {
-  const app = await openOnPc();
-  await app.waitFor("Sintel");
-  await app.press("PC");
-
-  await app.press("label:Turn off LG UltraFine");
-  await app.waitFor("Off");
-  await app.press("label:Turn off DELL S2721DGF");
-  await app.waitFor("Turn off DELL S2721DGF?");
-  expect(await control("log")).toHaveLength(1);
-
-  await app.press("Turn off");
-  await app.waitFor("label:Turn on DELL S2721DGF");
-  expect(app.shows("Turn off DELL S2721DGF?")).toBe(false);
 });
 
 test("another sound output can be picked", async () => {

@@ -109,18 +109,6 @@ export function PcOff(props: PcOffProps) {
   );
 }
 
-/** The window lives on the PC, so there only the service can be gone. */
-export function ServiceGone() {
-  return (
-    <View role="status" class="flex-1 items-center justify-center gap-2 p-6">
-      <Text role="header" class="text-center text-[30px] font-bold text-foreground">
-        The service isn't answering
-      </Text>
-      <Text class="text-center text-muted-foreground">Trying again every few seconds.</Text>
-    </View>
-  );
-}
-
 function describeOff(reason: SystemAction | null, canWake: boolean): Texts {
   const title = reason ? POWER[reason].off : "Can't reach the PC";
 

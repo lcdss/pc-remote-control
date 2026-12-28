@@ -180,42 +180,44 @@ pub enum ScheduleDate {
   Epoch(u64),
 }
 
+/// Only reads: shutdown -c also stops a suspend that is just starting.
 pub async fn read_schedules(tauri: &AppHandle) -> Result<Vec<SystemSchedule>, ApiError> {
   let output = tauri.shell().command("shutdown").arg("--show").output().await?;
+  let shutdown = if output.status.success() {
+    parse_shutdown(&String::from_utf8_lossy(&output.stderr))?
+  } else {
+    None
+  };
 
-  if !output.status.success() {
-    let suspend = pending_suspend().as_ref().map(|pending| SystemSchedule {
+  let suspend = || {
+    pending_suspend().as_ref().map(|pending| SystemSchedule {
       action: "suspend".into(),
       date: Some(ScheduleDate::Epoch(pending.at)),
       track: None,
       player: None,
-    });
+    })
+  };
 
-    return Ok(suspend.into_iter().collect());
-  }
+  Ok(shutdown.or_else(suspend).into_iter().collect())
+}
 
-  let text = String::from_utf8_lossy(&output.stderr);
-
-  // When system suspends and starts again, the 'show' option returns:
-  // "suspend scheduled for (null), use 'shutdown -c' to cancel."
+fn parse_shutdown(text: &str) -> Result<Option<SystemSchedule>, ApiError> {
+  // "suspend scheduled for (null)" shows while suspending, and stays after waking up
   if text.contains("suspend") {
-    // Cancel pending shutdown action to reset the 'show' output
-    run(tauri, "shutdown", &["-c"]).await?;
-
-    return Ok(vec![]);
+    return Ok(None);
   }
 
   let (_, action, date) =
-    regex_captures!(r#"(\w+)\s.+(\d{4}-\d{2}-\d{2}\s\d{2}:\d{2}:\d{2}).+"#, &text)
+    regex_captures!(r#"(\w+)\s.+(\d{4}-\d{2}-\d{2}\s\d{2}:\d{2}:\d{2}).+"#, text)
       .ok_or_else(|| ApiError::Internal(format!("Unexpected shutdown --show output: {text}")))?;
   let action = if action == "Reboot" { "reboot" } else { "poweroff" };
 
-  Ok(vec![SystemSchedule {
+  Ok(Some(SystemSchedule {
     action: action.into(),
     date: Some(ScheduleDate::Local(date.into())),
     track: None,
     player: None,
-  }])
+  }))
 }
 
 const DEFAULT_SINK: &str = "@DEFAULT_SINK@";
@@ -359,6 +361,13 @@ async fn change_output((payload, data): (Json<OutputPayload>, Data<AppState>)) -
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  #[test]
+  fn a_suspend_reported_by_shutdown_is_not_a_schedule() {
+    let text = "suspend scheduled for (null), use 'shutdown -c' to cancel.";
+
+    assert_eq!(parse_shutdown(text).ok(), Some(None));
+  }
 
   #[test]
   fn reads_the_current_output_and_hides_unplugged_ones() {

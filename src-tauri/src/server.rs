@@ -1,6 +1,7 @@
 mod after_track;
 pub mod auth;
 mod command;
+mod cover_art;
 mod devices;
 mod error;
 mod handlers;
@@ -128,7 +129,10 @@ fn routes(config: &mut ServiceConfig) {
         .service(system::change_output),
     )
     .service(
-      web::scope("/media-players").wrap(from_fn(require_key)).service(media_player::execute_action),
+      web::scope("/media-players")
+        .wrap(from_fn(require_key))
+        .service(media_player::show_cover_art)
+        .service(media_player::execute_action),
     );
 }
 

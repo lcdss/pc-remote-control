@@ -1,10 +1,13 @@
 use std::time::Duration;
 
-use actix_web::{post, web, HttpResponse};
+use actix_web::{get, http::header, post, web, HttpResponse};
 use mpris::{Metadata, PlaybackStatus, PlayerFinder};
 use serde::{Deserialize, Serialize};
 
-use crate::server::error::ApiError;
+use crate::server::{
+  cover_art::{self, Image},
+  error::ApiError,
+};
 
 /// Repeats the last active player. Opening it fails while no player is running.
 const PLAYERCTLD: &str = "org.mpris.MediaPlayer2.playerctld";
@@ -21,6 +24,9 @@ pub struct Player {
   pub url: Option<String>,
   #[serde(skip_serializing_if = "Option::is_none")]
   art_url: Option<String>,
+  /// Changes with an image that has to be loaded from this server.
+  #[serde(skip_serializing_if = "Option::is_none")]
+  art_id: Option<String>,
   #[serde(skip_serializing_if = "Option::is_none")]
   artists: Option<Vec<String>>,
   #[serde(skip_serializing_if = "Option::is_none")]
@@ -83,7 +89,8 @@ impl Player {
       bus_name: player.bus_name().to_string(),
       title: metadata.title().unwrap_or("").to_string(),
       url: metadata.url().map(|url| url.to_string()),
-      art_url: metadata.art_url().map(|art_url| art_url.to_string()),
+      art_url: metadata.art_url().filter(|url| cover_art::is_web(url)).map(str::to_owned),
+      art_id: metadata.art_url().and_then(cover_art::local_id),
       artists: metadata
         .artists()
         .map(|artists| artists.iter().map(|artist| artist.to_string()).collect()),
@@ -113,6 +120,26 @@ impl Player {
       has_volume: player.has_volume().unwrap_or(false),
     }
   }
+}
+
+/// Only the player says which file to read, never the request.
+#[get("/{name}/art")]
+async fn show_cover_art(name: web::Path<String>) -> Result<HttpResponse, ApiError> {
+  let load = move || -> Result<Image, ApiError> {
+    let metadata = find_player(&name)?.get_metadata()?;
+    let url = metadata.art_url().ok_or_else(|| ApiError::NotFound("No cover art".into()))?;
+
+    cover_art::load(url).map_err(|err| ApiError::NotFound(format!("No cover art: {err}")))
+  };
+  let image = web::block(load).await.map_err(|err| ApiError::Internal(err.to_string()))??;
+
+  Ok(
+    HttpResponse::Ok()
+      .content_type(image.mime)
+      .insert_header((header::CACHE_CONTROL, "no-store"))
+      .insert_header((header::X_CONTENT_TYPE_OPTIONS, "nosniff"))
+      .body(image.bytes),
+  )
 }
 
 #[derive(Debug, Deserialize)]

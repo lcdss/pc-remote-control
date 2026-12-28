@@ -2827,6 +2827,7 @@ version = "0.0.1"
 dependencies = [
  "actix-cors",
  "actix-web",
+ "base64 0.23.1",
  "dbus",
  "futures-util",
  "getrandom 0.4.4",

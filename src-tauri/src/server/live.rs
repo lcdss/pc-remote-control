@@ -14,6 +14,7 @@ use tauri_plugin_shell::{process::CommandEvent, ShellExt};
 use tokio::sync::watch;
 
 use super::{
+  devices::{Device, Devices},
   error::ApiError,
   handlers::{
     media_player::{read_players, Player},
@@ -47,6 +48,7 @@ pub enum Event<'a> {
   Schedules(&'a [SystemSchedule]),
   Monitors(&'a [Monitor]),
   Presets(&'a [Preset]),
+  Devices(&'a [Device]),
 }
 
 /// The state every connected client sees. Publishing an equal value notifies nobody.
@@ -57,6 +59,7 @@ pub struct Live {
   pub schedules: watch::Sender<Vec<SystemSchedule>>,
   pub monitors: watch::Sender<Vec<Monitor>>,
   pub presets: watch::Sender<Vec<Preset>>,
+  pub devices: Devices,
   displays: Monitors,
   settings: Settings,
   monitor_changes: AtomicU64,
@@ -72,6 +75,7 @@ impl Live {
       schedules: watch::Sender::default(),
       monitors: watch::Sender::default(),
       presets: watch::Sender::new(settings.presets()),
+      devices: Devices::default(),
       settings,
       monitor_changes: AtomicU64::default(),
     });

@@ -1,15 +1,17 @@
-use std::{convert::Infallible, time::Duration};
+use std::{convert::Infallible, net::IpAddr, time::Duration};
 
 use actix_web::{
   get,
-  web::{Bytes, Data},
-  HttpResponse,
+  web::{Bytes, Data, Query},
+  HttpRequest, HttpResponse,
 };
 use futures_util::stream::unfold;
+use serde::Deserialize;
 use tokio::sync::watch::Receiver;
 
 use crate::server::{
   auth::Auth,
+  devices::{Device, Presence},
   handlers::{media_player::Player, system::SystemSchedule},
   live::{Event, Live},
   monitors::Monitor,
@@ -20,25 +22,35 @@ const KEEP_ALIVE: Duration = Duration::from_secs(15);
 /// WebKitGTK holds back a write that arrives about 1 ms after another, until the next one.
 const LINE_SPACING: Duration = Duration::from_millis(20);
 
+#[derive(Deserialize)]
+struct EventsQuery {
+  /// The name typed when pairing.
+  device: Option<String>,
+}
+
 struct Client {
+  _presence: Presence,
   key: Receiver<String>,
   players: Receiver<Vec<Player>>,
   volume: Receiver<Option<u8>>,
   schedules: Receiver<Vec<SystemSchedule>>,
   monitors: Receiver<Vec<Monitor>>,
   presets: Receiver<Vec<Preset>>,
+  devices: Receiver<Vec<Device>>,
 }
 
 impl Client {
   /// Starts with every value pending, so the client gets the full state first.
-  fn new(auth: &Auth, live: &Live) -> Self {
+  fn new(auth: &Auth, live: &Live, name: Option<String>, address: Option<IpAddr>) -> Self {
     let mut client = Self {
+      _presence: live.devices.connect(name, address),
       key: auth.subscribe(),
       players: live.players.subscribe(),
       volume: live.volume.subscribe(),
       schedules: live.schedules.subscribe(),
       monitors: live.monitors.subscribe(),
       presets: live.presets.subscribe(),
+      devices: live.devices.subscribe(),
     };
 
     client.players.mark_changed();
@@ -46,6 +58,7 @@ impl Client {
     client.schedules.mark_changed();
     client.monitors.mark_changed();
     client.presets.mark_changed();
+    client.devices.mark_changed();
     client
   }
 
@@ -67,14 +80,20 @@ impl Client {
       Ok(()) = self.presets.changed() => {
         line(&Event::Presets(&self.presets.borrow_and_update()))
       }
+      Ok(()) = self.devices.changed() => {
+        line(&Event::Devices(&self.devices.borrow_and_update()))
+      }
       () = tokio::time::sleep(KEEP_ALIVE) => Some(Bytes::from_static(b"\n")),
     }
   }
 }
 
 #[get("")]
-async fn events((auth, live): (Data<Auth>, Data<Live>)) -> HttpResponse {
-  let client = Client::new(&auth, &live);
+async fn events(
+  (request, query, auth, live): (HttpRequest, Query<EventsQuery>, Data<Auth>, Data<Live>),
+) -> HttpResponse {
+  let address = request.peer_addr().map(|peer| peer.ip());
+  let client = Client::new(&auth, &live, query.into_inner().device, address);
 
   live.clone().into_inner().refresh_all().await;
 

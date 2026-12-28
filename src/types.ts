@@ -79,6 +79,14 @@ export interface Preset extends PresetContent {
   id: string;
 }
 
+export interface Device {
+  id: number;
+  name: string | null;
+  /** Null for the PC itself. */
+  address: string | null;
+  connectedAt: number;
+}
+
 export interface SystemSchedule {
   action: SystemAction;
   date?: string;

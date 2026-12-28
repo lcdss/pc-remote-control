@@ -3,18 +3,20 @@ import { pair } from "../api";
 import { setConnection } from "../connection";
 import { Button } from "./ui";
 
-export function Pair({ address }: { address: string }) {
+export function Pair({ address, name }: { address: string; name?: string }) {
   const [failed, setFailed] = useState(false);
 
   const onSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
 
-    const code = new FormData(event.currentTarget).get("code");
+    const form = new FormData(event.currentTarget);
+    const code = String(form.get("code"));
+    const name = String(form.get("name")).trim();
 
     try {
-      const { key, wake } = await pair({ code: String(code) });
+      const { key, wake } = await pair({ code });
 
-      setConnection({ address, key, wake });
+      setConnection({ address, key, wake, name });
     } catch (err) {
       console.error(err);
       setFailed(true);
@@ -23,6 +25,18 @@ export function Pair({ address }: { address: string }) {
 
   return (
     <form className="flex flex-col gap-3 p-2 text-white" onSubmit={onSubmit}>
+      <label htmlFor="name">A name for this device, shown on the PC</label>
+      <input
+        id="name"
+        name="name"
+        className="px-2 py-3"
+        placeholder="My phone"
+        defaultValue={name}
+        autoComplete="off"
+        maxLength={40}
+        required
+        pattern=".*\S.*"
+      />
       <label htmlFor="code">On the PC, open the app, press "Pair device" and type the code here</label>
       <input
         id="code"

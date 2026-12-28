@@ -1,5 +1,5 @@
 import ky from "ky";
-import { getConnection, setConnection, type WakeTarget } from "./connection";
+import { getConnection, isLocal, setConnection, type WakeTarget } from "./connection";
 import {
   isPlaybackRateCommand,
   isPositionCommand,
@@ -37,14 +37,19 @@ function forgetKey(rejected?: string) {
   const connection = getConnection();
 
   if (connection && connection.key === rejected) {
-    setConnection({ address: connection.address });
+    setConnection({ address: connection.address, name: connection.name });
   }
 }
 
 export async function openEvents(signal: AbortSignal) {
-  const { address, key } = getConnection() ?? {};
+  const { address, key, name } = getConnection() ?? {};
+  const device = isLocal ? "This PC" : name;
+  const query = device ? `?${new URLSearchParams({ device })}` : "";
   // ky clones responses for its hooks, and the unread clone would buffer the endless stream
-  const response = await fetch(`http://${address}/events`, { signal, headers: { Authorization: `Bearer ${key}` } });
+  const response = await fetch(`http://${address}/events${query}`, {
+    signal,
+    headers: { Authorization: `Bearer ${key}` },
+  });
 
   if (response.status === 401) {
     forgetKey(key);

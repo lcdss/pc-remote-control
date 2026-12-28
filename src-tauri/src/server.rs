@@ -1,5 +1,6 @@
 pub mod auth;
 mod command;
+mod devices;
 mod error;
 mod handlers;
 mod live;
@@ -7,15 +8,17 @@ mod monitors;
 pub mod network;
 pub mod settings;
 
-use std::{io::Result, sync::Arc};
+use std::{any::Any, io::Result, sync::Arc, time::Duration};
 
 use actix_cors::Cors;
 use actix_web::{
   http::header,
   middleware::from_fn,
+  rt::net::TcpStream,
   web::{self, ServiceConfig},
   App, HttpResponse, HttpServer,
 };
+use socket2::SockRef;
 use tauri::AppHandle;
 
 use auth::{require_key, Auth};
@@ -28,6 +31,8 @@ struct AppState {
 }
 
 pub const PORT: u16 = 1111;
+/// How long a device that lost its network still counts as connected.
+const UNACKNOWLEDGED_TIMEOUT: Duration = Duration::from_secs(20);
 
 pub async fn init(tauri: AppHandle, auth: Arc<Auth>, settings: Settings) -> Result<()> {
   let live = web::Data::from(Live::start(tauri.clone(), settings));
@@ -42,6 +47,9 @@ pub async fn init(tauri: AppHandle, auth: Arc<Auth>, settings: Settings) -> Resu
       .wrap(cors())
       .configure(routes)
   })
+  // Otherwise a closed app stays connected until the next write to it fails
+  .h1_allow_half_closed(false)
+  .on_connect(|connection, _| drop_when_unreachable(connection))
   .bind(("0.0.0.0", PORT))
   .expect("failed to bind address")
   // Handling SIGTERM here would stop the server and leave the app running without it
@@ -51,6 +59,16 @@ pub async fn init(tauri: AppHandle, auth: Arc<Auth>, settings: Settings) -> Resu
   println!("Server started at http://0.0.0.0:{PORT}");
 
   http_server.await
+}
+
+fn drop_when_unreachable(connection: &dyn Any) {
+  let Some(stream) = connection.downcast_ref::<TcpStream>() else {
+    return;
+  };
+
+  if let Err(err) = SockRef::from(stream).set_tcp_user_timeout(Some(UNACKNOWLEDGED_TIMEOUT)) {
+    eprintln!("A device that loses its network will stay listed for longer: {err}");
+  }
 }
 
 fn cors() -> Cors {

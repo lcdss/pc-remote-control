@@ -25,6 +25,7 @@ futures-util = "^0.3.34"
 getrandom = "^0.4.4"
 lazy-regex = "^3.4.1"
 mpris = "^2.0.1"
+socket2 = { version = "^0.6.7", features = ["all"] }
 tauri = { version = "^2.3.0", features = ["tray-icon"] }
 tauri-plugin-autostart = "^2.7.0"
 tauri-plugin-shell = "^2.2.0"

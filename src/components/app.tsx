@@ -2,6 +2,7 @@ import { type Connection, isLocal, useConnection } from "../connection";
 import { useRemoteState } from "../events";
 import { Access } from "./access";
 import { Connect } from "./connect";
+import { Devices } from "./devices";
 import { GlobalVolume } from "./global-volume";
 import { MediaPlayers } from "./media-players";
 import { Monitors } from "./monitors";
@@ -18,14 +19,14 @@ export function App() {
   }
 
   if (!connection.key) {
-    return <Pair address={connection.address} />;
+    return <Pair address={connection.address} name={connection.name} />;
   }
 
   return <Remote key={connection.address} connection={connection} />;
 }
 
 function Remote({ connection }: { connection: Connection }) {
-  const { status, players, volume, schedules, monitors, presets } = useRemoteState(connection);
+  const { status, players, volume, schedules, monitors, presets, devices } = useRemoteState(connection);
 
   if (status === "connecting") {
     return <div className="p-2 text-white">Waiting for server...</div>;
@@ -60,6 +61,7 @@ function Remote({ connection }: { connection: Connection }) {
           <h2 className="mt-5 mb-2">Access</h2>
           <div className="border-light-700 border-1 border-solid p-2">
             <Access />
+            <Devices devices={devices} />
           </div>
         </>
       )}

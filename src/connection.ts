@@ -10,6 +10,8 @@ export interface WakeTarget {
 export interface Connection {
   address: string;
   key?: string;
+  /** How the PC lists this device. */
+  name?: string;
   /** What this device needs to turn the PC on. */
   wake?: WakeTarget;
 }

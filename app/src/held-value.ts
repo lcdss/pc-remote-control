@@ -13,6 +13,8 @@ interface HeldValueOptions {
   send: (value: number) => Promise<boolean>;
   /** How far a report can be from the sent value and still confirm it. */
   tolerance?: number;
+  /** Hears every value held, and null once the PC's own shows again. */
+  onHold?: (value: number | null) => void;
 }
 
 export interface HeldValue {
@@ -45,6 +47,7 @@ export function createHeldValue(options: HeldValueOptions): HeldValue {
     isAnswered = false;
     clearTimeout(releaseTimer);
     held.set(value);
+    options.onHold?.(value);
   };
 
   const isConfirmedBy = (reported: number) => {
@@ -106,6 +109,8 @@ export function createHeldValue(options: HeldValueOptions): HeldValue {
     if (waiting.has(sendWaiting)) {
       void sendWaiting();
     }
+
+    options.onHold?.(null);
   });
 
   return { value: () => held() ?? options.reported(), hold: change, commit, settle };

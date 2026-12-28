@@ -1,7 +1,8 @@
-import { changeVolume, mute } from "./commands";
+import { Text, View } from "nsh";
+import { changeOutput, changeVolume, mute } from "./commands";
 import { createHeldValue } from "./held-value";
 import type { Sound } from "./types";
-import { Fader, type IconName, Key } from "./ui";
+import { Fader, type IconName, Key, ListChoices } from "./ui";
 
 export function volumeIcon(volume: number): IconName {
   if (volume === 0) {
@@ -39,5 +40,20 @@ export function VolumeFader(props: { sound: Sound; hasKeys?: boolean }) {
       hasKeys={props.hasKeys}
       isMuted={props.sound.muted}
     />
+  );
+}
+
+export function SoundOutputs(props: { sound: Sound }) {
+  const options = () => props.sound.outputs.map(({ name, description }) => ({ value: name, label: description }));
+
+  return (
+    <If when={props.sound.outputs.length > 1}>
+      <View class="gap-2">
+        <Text role="header" class="font-semibold text-foreground">
+          Sound output
+        </Text>
+        <ListChoices label="Sound output" options={options()} value={props.sound.output} onChange={changeOutput} />
+      </View>
+    </If>
   );
 }

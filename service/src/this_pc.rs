@@ -1,4 +1,10 @@
-use std::{sync::Arc, time::Duration};
+use std::{
+  sync::{
+    Arc,
+    atomic::{AtomicU64, Ordering},
+  },
+  time::Duration,
+};
 
 use futures_util::{FutureExt, StreamExt, future::BoxFuture};
 use tokio::{
@@ -9,22 +15,31 @@ use zbus::connection::Builder;
 
 use crate::{
   error::Error,
+  monitors::Monitors,
   pc::{Action, Image, Pc},
   players::Players,
-  state::{Player, State, publish},
+  sound,
+  state::{Monitor, MonitorChange, Player, State, publish},
 };
 
 /// Playing doesn't report the position, and some players forget to report changes.
 const RESYNC_INTERVAL: Duration = Duration::from_secs(5);
 /// Players send several signals for a single change.
 const SIGNAL_BURST: Duration = Duration::from_millis(50);
+/// Catches the monitors' own buttons, and plugged or unplugged ones.
+const MONITOR_RESYNC_INTERVAL: Duration = Duration::from_secs(30);
 const RETRY_DELAY: Duration = Duration::from_secs(3);
 
 /// The PC the service runs on.
 pub struct ThisPc {
   state: Arc<State>,
   players: Players,
-  refresh: Notify,
+  refresh_players: Notify,
+  monitors: Monitors,
+  refresh_monitors: Notify,
+  /// Tells a reading that a change made it outdated.
+  monitor_changes: AtomicU64,
+  refresh_sound: Notify,
 }
 
 impl ThisPc {
@@ -34,8 +49,19 @@ impl ThisPc {
     session: impl Fn() -> Builder<'static>,
   ) -> zbus::Result<Arc<Self>> {
     let players = Players::connect(session).await?;
-    let pc = Arc::new(Self { state, players, refresh: Notify::new() });
+    let pc = Arc::new(Self {
+      state,
+      players,
+      refresh_players: Notify::new(),
+      monitors: Monitors::default(),
+      refresh_monitors: Notify::new(),
+      monitor_changes: AtomicU64::default(),
+      refresh_sound: Notify::new(),
+    });
     tokio::spawn(pc.clone().follow_players());
+    tokio::spawn(pc.clone().listen_to_sound());
+    tokio::spawn(pc.clone().follow_sound());
+    tokio::spawn(pc.clone().follow_monitors());
 
     Ok(pc)
   }
@@ -56,7 +82,7 @@ impl ThisPc {
     loop {
       let signaled = tokio::select! {
         change = timeout(RESYNC_INTERVAL, changes.next()) => change,
-        () = self.refresh.notified() => Ok(Some(())),
+        () = self.refresh_players.notified() => Ok(Some(())),
       };
 
       if signaled == Ok(None) {
@@ -67,13 +93,13 @@ impl ThisPc {
       while changes.next().now_or_never().flatten().is_some() {}
 
       if self.state.players.receiver_count() > 0 {
-        self.refresh_players().await;
+        self.read_players().await;
       }
     }
   }
 
   /// A player that fails a single read keeps its last state.
-  async fn refresh_players(&self) {
+  async fn read_players(&self) {
     let readings = match self.players.read_all().await {
       Ok(readings) => readings,
       Err(err) => {
@@ -90,6 +116,79 @@ impl ThisPc {
 
     publish(&self.state.players, players);
   }
+
+  async fn listen_to_sound(self: Arc<Self>) {
+    loop {
+      if let Err(err) = sound::follow(|| self.refresh_sound.notify_one()).await {
+        eprintln!("Lost the sound events: {err}");
+      }
+
+      sleep(RETRY_DELAY).await;
+    }
+  }
+
+  async fn follow_sound(self: Arc<Self>) {
+    loop {
+      self.refresh_sound.notified().await;
+
+      if self.state.sound.receiver_count() > 0
+        && let Err(err) = self.read_sound().await
+      {
+        eprintln!("Failed to read the sound: {err}");
+      }
+    }
+  }
+
+  async fn read_sound(&self) -> Result<(), Error> {
+    publish(&self.state.sound, Some(sound::read().await?));
+
+    Ok(())
+  }
+
+  async fn follow_monitors(self: Arc<Self>) {
+    loop {
+      if self.state.monitors.receiver_count() > 0
+        && let Err(err) = self.read_monitors().await
+      {
+        eprintln!("Failed to read the monitors: {err}");
+      }
+
+      // Either way it's time to read again
+      let _ = timeout(MONITOR_RESYNC_INTERVAL, self.refresh_monitors.notified()).await;
+    }
+  }
+
+  async fn read_monitors(&self) -> Result<(), Error> {
+    let changes = self.monitor_changes.load(Ordering::Relaxed);
+    let last_known = self.state.monitors.borrow().clone();
+    let monitors = self.monitors.read_all(&last_known).await?;
+    let is_outdated = self.monitor_changes.load(Ordering::Relaxed) != changes;
+
+    if !is_outdated {
+      publish(&self.state.monitors, monitors);
+    }
+
+    Ok(())
+  }
+
+  async fn change_monitor(&self, id: &str, change: &MonitorChange) -> Result<(), Error> {
+    let result = self.monitors.apply(id, change).await;
+    self.monitor_changes.fetch_add(1, Ordering::Relaxed);
+
+    if result.is_err() {
+      // Part of the change can have worked
+      self.refresh_monitors.notify_one();
+      return result;
+    }
+
+    let mut monitors: Vec<Monitor> = self.state.monitors.borrow().clone();
+    monitors.iter_mut().filter(|monitor| monitor.id == id).for_each(|monitor| {
+      monitor.update(change);
+    });
+    publish(&self.state.monitors, monitors);
+
+    Ok(())
+  }
 }
 
 impl Pc for ThisPc {
@@ -97,14 +196,25 @@ impl Pc for ThisPc {
     async move {
       match action {
         Action::Player { name, command } => self.players.run(&name, command).await,
-        _ => Err(Error::Internal("The service can't do this yet".into())),
+        Action::Sound(change) => {
+          sound::apply(&change).await?;
+          self.read_sound().await
+        }
+        Action::Mute(muted) => {
+          sound::mute(muted).await?;
+          self.read_sound().await
+        }
+        Action::Monitor { id, change } => self.change_monitor(&id, &change).await,
+        Action::Power(_) => Err(Error::Internal("The service can't do this yet".into())),
       }
     }
     .boxed()
   }
 
   fn refresh(&self) {
-    self.refresh.notify_one();
+    self.refresh_players.notify_one();
+    self.refresh_sound.notify_one();
+    self.refresh_monitors.notify_one();
   }
 
   fn cover_art(&self, player: String) -> BoxFuture<'_, Result<Image, Error>> {

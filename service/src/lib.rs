@@ -4,6 +4,7 @@ mod cover_art;
 mod devices;
 mod error;
 mod lanes;
+mod monitors;
 mod network;
 pub mod pc;
 mod players;
@@ -13,6 +14,7 @@ mod requests;
 mod server;
 mod settings;
 mod socket;
+mod sound;
 pub mod state;
 mod this_pc;
 

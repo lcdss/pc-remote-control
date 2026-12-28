@@ -64,6 +64,7 @@ pub async fn connect(
 
   Ok(upgrade.on_upgrade(move |socket| async move {
     let updates = Updates::new(&server);
+    server.pc.refresh();
     let notices = server.state.notices.subscribe();
     let endings = server.endings.subscribe();
     Connection { server, socket, updates, notices, endings, key, is_window }.run(presence).await;

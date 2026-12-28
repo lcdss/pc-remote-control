@@ -13,6 +13,9 @@ pub trait Pc: Send + Sync {
   /// their own time.
   fn run(&self, action: Action) -> BoxFuture<'_, Result<(), Error>>;
 
+  /// A device connected. State nobody was watching can be old by now.
+  fn refresh(&self);
+
   /// The current artwork of a player, by its unique name.
   fn cover_art(&self, player: String) -> BoxFuture<'_, Result<Image, Error>>;
 

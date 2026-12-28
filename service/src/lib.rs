@@ -1,10 +1,12 @@
 mod auth;
 mod command;
+mod cover_art;
 mod devices;
 mod error;
 mod lanes;
 mod network;
 pub mod pc;
+mod players;
 #[cfg(any(test, feature = "pretend"))]
 pub mod pretend;
 mod requests;
@@ -12,10 +14,14 @@ mod server;
 mod settings;
 mod socket;
 pub mod state;
+mod this_pc;
 
 pub use error::Error;
 pub use server::Server;
 pub use settings::SoundChange;
+pub use this_pc::ThisPc;
 
+#[cfg(test)]
+mod player_tests;
 #[cfg(test)]
 mod tests;

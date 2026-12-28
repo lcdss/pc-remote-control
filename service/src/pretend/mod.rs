@@ -137,6 +137,8 @@ impl PretendPc {
 }
 
 impl Pc for PretendPc {
+  fn refresh(&self) {}
+
   fn run(&self, action: Action) -> BoxFuture<'_, Result<(), Error>> {
     async move {
       let (refuses, delay) = {

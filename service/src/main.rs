@@ -4,13 +4,9 @@ mod window;
 
 use std::{env, io, net::Ipv4Addr, sync::Arc};
 
-use futures_util::{FutureExt, future::BoxFuture};
 use link::Variant;
-use service::{
-  Error, Server,
-  pc::{Action, Image, Pc},
-  state::State,
-};
+use service::{Server, ThisPc, state::State};
+use zbus::connection::Builder;
 
 /// Usage: pc-remote-service run|install <app id>
 #[tokio::main(flavor = "current_thread")]
@@ -29,31 +25,12 @@ async fn main() -> io::Result<()> {
 
 async fn run(variant: &'static Variant) -> io::Result<()> {
   let config_dir = variant.config_dir().ok_or_else(|| io::Error::other("No home folder"))?;
-  let server = Server::new(&config_dir, Arc::new(State::default()), Arc::new(NoPc))?;
+  let state = Arc::new(State::default());
+  let pc = ThisPc::start(state.clone(), Builder::session).await.map_err(io::Error::other)?;
+  let server = Server::new(&config_dir, state, pc)?;
 
   // Waits for the desktop, so devices don't wait for it
   tokio::spawn(tray::show(variant, server.clone()));
 
   server.run((Ipv4Addr::UNSPECIFIED, variant.port).into(), systemd::notify_ready).await
-}
-
-/// Stands in until the service controls the PC.
-struct NoPc;
-
-impl Pc for NoPc {
-  fn run(&self, _action: Action) -> BoxFuture<'_, Result<(), Error>> {
-    async { Err(unavailable()) }.boxed()
-  }
-
-  fn cover_art(&self, _player: String) -> BoxFuture<'_, Result<Image, Error>> {
-    async { Err(unavailable()) }.boxed()
-  }
-
-  fn input_name(&self, _monitor: String, _code: u8) -> BoxFuture<'_, Result<String, Error>> {
-    async { Err(unavailable()) }.boxed()
-  }
-}
-
-fn unavailable() -> Error {
-  Error::Internal("The service can't do this yet".into())
 }

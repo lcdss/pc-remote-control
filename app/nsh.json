@@ -8,9 +8,9 @@
   "icon": {
     "linux": "assets/app-icon/desktop.svg",
     "android": {
-      "foreground": "assets/app-icon/foreground.svg",
-      "background": "assets/app-icon/background.svg",
-      "monochrome": "assets/app-icon/monochrome.svg"
+      "foreground": "assets/app-icon/foreground.png",
+      "background": "assets/app-icon/background.png",
+      "monochrome": "assets/app-icon/monochrome.png"
     }
   },
   "theme": "theme.json",

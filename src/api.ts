@@ -6,6 +6,7 @@ import {
   isVolumeCommand,
   type MonitorChange,
   type PlayerCommand,
+  type PresetContent,
   type SystemAction,
 } from "./types";
 
@@ -87,6 +88,22 @@ export function renameInput(id: string, code: number, name: string) {
   return client()
     .put(`monitors/${encodeURIComponent(id)}/inputs/${code}`, { json: { name } })
     .text();
+}
+
+export function createPreset(content: PresetContent) {
+  return client().post("presets", { json: content }).text();
+}
+
+export function replacePreset(id: string, content: PresetContent) {
+  return client().put(`presets/${id}`, { json: content }).text();
+}
+
+export function removePreset(id: string) {
+  return client().delete(`presets/${id}`).text();
+}
+
+export function applyPreset(id: string) {
+  return client().post(`presets/${id}/apply`, { timeout: 30_000 }).text();
 }
 
 interface ExecuteMediaPlayerActionInput {

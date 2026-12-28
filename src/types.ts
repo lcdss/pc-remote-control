@@ -69,6 +69,16 @@ export interface MonitorChange {
   power?: boolean;
 }
 
+export interface PresetContent {
+  name: string;
+  /** By monitor id. */
+  monitors: Record<string, MonitorChange>;
+}
+
+export interface Preset extends PresetContent {
+  id: string;
+}
+
 export interface SystemSchedule {
   action: SystemAction;
   date?: string;

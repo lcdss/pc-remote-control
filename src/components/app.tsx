@@ -6,6 +6,7 @@ import { GlobalVolume } from "./global-volume";
 import { MediaPlayers } from "./media-players";
 import { Monitors } from "./monitors";
 import { Pair } from "./pair";
+import { Presets } from "./presets";
 import { Schedule } from "./schedule";
 import { Unreachable } from "./unreachable";
 
@@ -24,7 +25,7 @@ export function App() {
 }
 
 function Remote({ connection }: { connection: Connection }) {
-  const { status, players, volume, schedules, monitors } = useRemoteState(connection);
+  const { status, players, volume, schedules, monitors, presets } = useRemoteState(connection);
 
   if (status === "connecting") {
     return <div className="p-2 text-white">Waiting for server...</div>;
@@ -44,7 +45,8 @@ function Remote({ connection }: { connection: Connection }) {
       {monitors.length > 0 && (
         <>
           <h2 className="m-0 mb-2">Monitors</h2>
-          <div className="border-light-700 mb-5 border-1 border-solid p-2">
+          <div className="border-light-700 mb-5 flex flex-col gap-2 border-1 border-solid p-2">
+            <Presets presets={presets} monitors={monitors} />
             <Monitors monitors={monitors} />
           </div>
         </>

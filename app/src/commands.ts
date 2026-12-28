@@ -67,10 +67,21 @@ async function request<T>(type: string) {
 /** Changes how the PC lists this device. */
 export const rename = (name: string) => run("rename", name);
 
+/** What this device needs to turn the PC on. Null when that's off on the PC, and undefined when the PC can't tell. */
+export async function readWake() {
+  try {
+    return ((await ask("wake")) as WakeTarget | undefined) ?? null;
+  } catch {
+    return undefined;
+  }
+}
+
 export interface ThisPc {
   name: string;
   /** Null without a network. */
   address: string | null;
+  /** The network adapter whose settings keep phones from turning this PC on. */
+  adapterWithoutWake: string | null;
 }
 
 export const readThisPc = () => request<ThisPc>("thisPc");

@@ -1,8 +1,9 @@
 import { cleanup, lifecycle, network, signal, wakeCount } from "nsh";
 import { Application } from "nsh/desktop";
-import { type Connection, connection, forgetKey, isLocal, readLocalConnection } from "./connection";
+import { readWake } from "./commands";
+import { type Connection, connection, forgetKey, isLocal, readLocalConnection, setConnection } from "./connection";
 import { doubtSession, type Ending, followOnce, type RemoteEvent } from "./socket";
-import { showMessage } from "./messages";
+import { clearMessage, showMessage } from "./messages";
 import { POWER } from "./power";
 import type { Device, Monitor, Notice, PairingCode, Player, Preset, Schedule, Sound, SystemAction } from "./types";
 import { watch } from "./watch";
@@ -24,6 +25,15 @@ type Pairing = PairingCode & { expiresAt: number };
 export const pairing = signal<Pairing | null>(null);
 
 export const status = signal<"connecting" | "connected" | "unreachable">("connecting");
+
+/** Whether someone is logged in to the PC. Until then there is nothing to control. */
+export const hasSession = signal(true);
+
+/** Whether the PC is on without its service. */
+export const isAppClosed = signal(false);
+
+/** The service ends a while before the PC does, and that isn't a closed app. */
+let isStopping = false;
 
 /** What took the PC down, when that's known. */
 export const downReason = signal<SystemAction | null>(null);
@@ -49,8 +59,19 @@ function receivePairing(code: PairingCode | null) {
 
 function receive(event: RemoteEvent) {
   if (event.type === "goingDown") {
+    isStopping = true;
     downReason.set(event.data);
+    // The next screen says it, and the message would cover its button
+    clearMessage();
     return;
+  }
+
+  isStopping = false;
+  isAppClosed.set(false);
+
+  if (event.type === "session") {
+    hasSession.set(event.data);
+    void refreshWake();
   }
 
   status.set("connected");
@@ -82,6 +103,28 @@ function receive(event: RemoteEvent) {
     case "notice":
       tellNotice(event.data);
   }
+}
+
+/** The PC's network adapter, or its settings, can have changed since this device paired. */
+async function refreshWake() {
+  if (isLocal) {
+    return;
+  }
+
+  const wake = await readWake();
+  const target = connection();
+
+  if (wake !== undefined && target?.key) {
+    setConnection({ ...target, wake: wake ?? undefined });
+  }
+}
+
+function noteFailure(ending: Ending) {
+  if (ending === "unanswered") {
+    isStopping = false;
+  }
+
+  isAppClosed.set(ending === "quitting" || (ending === "refused" && !isStopping));
 }
 
 /** Follows the PC's state for as long as the component is mounted. */
@@ -125,6 +168,7 @@ async function follow(abort: AbortSignal) {
 
     // Its end isn't a device that paired
     pairing.set(null);
+    noteFailure(ending);
     await handleEnding(ending, target.key ?? "");
 
     if (abort.aborted) {

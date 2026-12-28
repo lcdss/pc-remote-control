@@ -14,6 +14,8 @@ interface Controls {
   /** In milliseconds. */
   delay: number;
   goingDown: SystemAction;
+  /** Whether someone is logged in. */
+  session: boolean;
   drop: undefined;
   log: undefined;
   /** Gives the code the PC shows. */

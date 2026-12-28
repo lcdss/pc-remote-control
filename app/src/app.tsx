@@ -3,7 +3,7 @@ import { ChangeAddress, FindPc, Pair, type PickedPc } from "./connect";
 import { connection, isLocal, readLocalConnection, startService } from "./connection";
 import { PcOff } from "./pc-off";
 import { Phone } from "./phone";
-import { downReason, followRemote, status } from "./remote";
+import { downReason, followRemote, hasSession, status } from "./remote";
 import { schedule } from "./schedule";
 import { closeSheetWhen, isSheetOpen, SheetHost, Toast } from "./ui";
 import { GoingDown, PcWindow, ServiceGone, ServiceStopped, WaitingForService } from "./window";
@@ -106,15 +106,14 @@ function LocalControls() {
 }
 
 function Remote(props: { onChangeAddress: () => void }) {
+  const canControl = () => status() === "connected" && hasSession();
+
   followRemote();
-  closeSheetWhen(() => status() === "unreachable");
+  closeSheetWhen(() => !canControl());
 
   return (
     <If when={status() !== "connecting"} else={<Connecting />}>
-      <If
-        when={status() === "connected"}
-        else={<PcOff reason={downReason()} onChangeAddress={props.onChangeAddress} />}
-      >
+      <If when={canControl()} else={<PcOff reason={downReason()} onChangeAddress={props.onChangeAddress} />}>
         <Phone onChangeAddress={props.onChangeAddress} />
       </If>
     </If>

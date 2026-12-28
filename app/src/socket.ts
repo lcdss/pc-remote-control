@@ -9,6 +9,9 @@ const SILENCE_TIMEOUT = 30_000;
 const FRESH_FOR = 15_000;
 const ANSWER_TIMEOUT = 10_000;
 
+/** The PC is there, but nothing listens on its port. */
+const REFUSED = "ECONNREFUSED";
+
 const CLOSE_KEY_REPLACED = 4001;
 const CLOSE_QUITTING = 4003;
 
@@ -27,10 +30,13 @@ export type RemoteEvent =
   /** Null once a device pairs. Only for the window on the PC. */
   | { type: "pairing"; data: PairingCode | null }
   | { type: "notice"; data: Notice }
+  /** Whether someone is logged in to the PC. The first event of every connection. */
+  | { type: "session"; data: boolean }
   /** The last thing before the connection closes. */
   | { type: "goingDown"; data: SystemAction };
 
-export type Ending = "lost" | "rejected" | "quitting";
+/** `refused` and `unanswered` are attempts that never connected. */
+export type Ending = "lost" | "rejected" | "quitting" | "refused" | "unanswered";
 
 /** Without a reason, the PC never answered. */
 export class RequestError extends Error {
@@ -106,9 +112,7 @@ export async function followOnce(
   try {
     socket = await open(target);
   } catch (error) {
-    const { status } = error as { status?: number };
-
-    return status === 401 ? "rejected" : "lost";
+    return failureOf(error as { status?: number; code?: string });
   }
 
   if (signal.aborted) {
@@ -117,6 +121,14 @@ export async function followOnce(
   }
 
   return listen(socket, signal, onEvent);
+}
+
+function failureOf({ status, code }: { status?: number; code?: string }): Ending {
+  if (status) {
+    return status === 401 ? "rejected" : "lost";
+  }
+
+  return code === REFUSED ? "refused" : "unanswered";
 }
 
 async function open({ address, key, name }: Connection) {

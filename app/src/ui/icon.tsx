@@ -28,6 +28,7 @@ import speed from "../../assets/icons/speed.svg";
 import volumeDown from "../../assets/icons/volume-down.svg";
 import volumeOff from "../../assets/icons/volume-off.svg";
 import volumeUp from "../../assets/icons/volume-up.svg";
+import wifiOff from "../../assets/icons/wifi-off.svg";
 
 const ICONS = {
   add,
@@ -59,6 +60,7 @@ const ICONS = {
   "volume-down": volumeDown,
   "volume-off": volumeOff,
   "volume-up": volumeUp,
+  "wifi-off": wifiOff,
 };
 
 export type IconName = keyof typeof ICONS;

@@ -17,6 +17,10 @@ function display(next: Message, duration: number) {
   timer = setTimeout(() => message.set(null), duration);
 }
 
+export function clearMessage() {
+  message.set(null);
+}
+
 export function showMessage(text: string) {
   display({ text, isError: false }, VISIBLE_FOR);
 }

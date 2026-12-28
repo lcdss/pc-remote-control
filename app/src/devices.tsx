@@ -3,7 +3,7 @@ import { Button as BaseButton } from "nsh/base";
 import { resetAccess, startPairing } from "./commands";
 import { showMessage } from "./messages";
 import { devices, pairing } from "./remote";
-import { pcAddress, pcName, refreshThisPc } from "./this-pc";
+import { adapterWithoutWake, pcAddress, pcName, refreshThisPc } from "./this-pc";
 import { clockTime, createNow, secondsToTime } from "./time";
 import type { Device } from "./types";
 import { watch } from "./watch";
@@ -114,6 +114,18 @@ function DevicesSheet() {
           </View>
         </If>
       </View>
+      <If when={adapterWithoutWake()}>
+        {(adapter) => (
+          <View class="gap-3">
+            <Text role="header" class="font-semibold text-foreground">
+              Turning on from the phone
+            </Text>
+            <Text class="text-[13px] text-muted-foreground">
+              {`Phones can't turn this PC on, because Wake on LAN is off for its network adapter, ${adapter()}.`}
+            </Text>
+          </View>
+        )}
+      </If>
       <Button
         label="Disconnect all devices"
         onPress={() => openSheet("Disconnect all devices?", () => <ResetSheet />)}

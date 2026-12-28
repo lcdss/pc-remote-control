@@ -22,6 +22,9 @@ const STORAGE_KEY = "connection";
 const DEFAULT_NAME = "My phone";
 const APP_ID = appInfo().id ?? "";
 
+/** How often the message that turns the PC on is sent, in case one gets lost. */
+export const WAKE_INTERVAL = 5_000;
+
 /** Whether the service runs on this same PC. */
 export const isLocal = platform.os === "linux";
 export const DEFAULT_PORT = PcLink.port(APP_ID);
@@ -60,7 +63,7 @@ export function renameDevice(name: string) {
 }
 
 /** Keeps the name for the next pairing. */
-export function pairAgain() {
+function pairAgain() {
   const { address, name } = connection() as Connection;
   setConnection({ address, name });
 }

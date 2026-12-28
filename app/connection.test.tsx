@@ -1,6 +1,6 @@
 import { beforeEach, expect, open, test } from "nsh/test";
 import { wakeRuns } from "./src/wake-pattern";
-import { openOnCode, openOnPc, openOnPhone } from "./test-app";
+import { openOnCode, openOnPc, openOnPhone, openPaired } from "./test-app";
 import { control, PC_ADDRESS } from "./test-pc";
 
 beforeEach(async () => {
@@ -106,25 +106,53 @@ test("the wake pattern draws the bits of the address", () => {
   ]);
 });
 
-test("turning the PC on can be tried again once it takes too long", async () => {
-  const connection = {
-    address: "127.0.0.1:1",
-    key: "key",
-    wake: { mac: "02:00:00:00:00:01", broadcast: "127.0.0.1" },
-  };
-  const app = await open("./App.tsx", {
+/** Nothing answers there, not even to refuse. */
+const SILENT = "192.168.99.1:1";
+const WAKE = { mac: "02:00:00:00:00:01", broadcast: "127.0.0.1" };
+
+const openWithoutPc = (address: string) =>
+  open("./App.tsx", {
     platform: "android",
     network: "live",
-    storage: { connection: JSON.stringify(connection) },
+    storage: { connection: JSON.stringify({ address, key: "key", wake: WAKE }) },
     clock: {},
   });
-  await app.waitFor("Can't reach the PC");
+
+test("turning the PC on can be tried again once it takes too long", async () => {
+  const app = await openWithoutPc(SILENT);
+  await app.waitFor("Can't reach the PC", { timeout: 10_000 });
 
   await app.press("Turn on");
-  await app.waitFor("Waiting for the PC");
+  await app.waitFor("Starting the PC");
   expect(app.shows("Turn on")).toBe(false);
 
-  await app.clock?.fastForward(60_000);
-  await app.waitFor("Still waiting for the PC");
+  await app.clock?.fastForward(120_000);
+  await app.waitFor("The PC didn't answer");
   expect(app.shows("Try again")).toBe(true);
+});
+
+test("a PC that refuses the connection has the app closed", async () => {
+  const app = await openWithoutPc("127.0.0.1:1");
+
+  await app.waitFor("The app is closed on the PC");
+});
+
+test("without Wi-Fi the phone says so", async () => {
+  const app = await openWithoutPc(SILENT);
+  await app.setNetworkState({ kind: "cellular" });
+
+  await app.waitFor("This phone isn't on Wi-Fi", { timeout: 10_000 });
+});
+
+test("the remote opens only while someone is logged in", async () => {
+  const app = await openPaired();
+  await app.press("Connected");
+  await app.waitFor("Change address");
+
+  await control("session", false);
+  await app.waitFor("Log in there and the remote opens by itself.");
+  expect(app.shows("Rename this phone")).toBe(false);
+
+  await control("session", true);
+  await app.waitFor("Sintel");
 });

@@ -136,6 +136,8 @@ async fn read_schedules(tauri: &AppHandle) -> Result<Vec<SystemSchedule>, ApiErr
   Ok(vec![SystemSchedule { action: action.into(), date: Some(date.into()) }])
 }
 
+const DEFAULT_SINK: &str = "@DEFAULT_SINK@";
+
 #[derive(Deserialize, Serialize)]
 struct GlobalVolume {
   value: u8,
@@ -143,17 +145,18 @@ struct GlobalVolume {
 
 #[get("/volume")]
 async fn get_volume(data: Data<AppState>) -> ApiResult {
-  let text = run(&data.tauri, "amixer", &["sget", "Master"]).await?;
-  let value = regex_captures!(r#"\[(\d+)%\]"#, &text)
+  let text = run(&data.tauri, "pactl", &["get-sink-volume", DEFAULT_SINK]).await?;
+  let value = regex_captures!(r#"(\d+)%"#, &text)
     .and_then(|(_, value)| value.parse().ok())
-    .ok_or_else(|| ApiError::Internal("Unexpected amixer output".into()))?;
+    .ok_or_else(|| ApiError::Internal("Unexpected pactl output".into()))?;
 
   Ok(HttpResponse::Ok().json(GlobalVolume { value }))
 }
 
 #[post("/volume")]
 async fn change_volume((payload, data): (Json<GlobalVolume>, Data<AppState>)) -> ApiResult {
-  run(&data.tauri, "amixer", &["sset", "Master", &format!("{}%", payload.value)]).await?;
+  run(&data.tauri, "pactl", &["set-sink-volume", DEFAULT_SINK, &format!("{}%", payload.value)])
+    .await?;
 
   Ok(HttpResponse::Ok().finish())
 }

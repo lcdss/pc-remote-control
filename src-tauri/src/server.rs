@@ -19,7 +19,7 @@ use actix_web::{
 use tauri::AppHandle;
 
 use auth::{require_key, Auth};
-use handlers::{media_player, system};
+use handlers::{media_player, presets, system};
 use live::Live;
 use settings::Settings;
 
@@ -64,7 +64,7 @@ fn cors() -> Cors {
       .iter()
       .any(|origin| value == origin)
     })
-    .allowed_methods(["GET", "POST", "PUT"])
+    .allowed_methods(["GET", "POST", "PUT", "DELETE"])
     .allowed_headers([header::ACCEPT, header::AUTHORIZATION, header::CONTENT_TYPE])
     .max_age(3600)
 }
@@ -79,6 +79,14 @@ fn routes(config: &mut ServiceConfig) {
         .wrap(from_fn(require_key))
         .service(handlers::monitors::change)
         .service(handlers::monitors::rename_input),
+    )
+    .service(
+      web::scope("/presets")
+        .wrap(from_fn(require_key))
+        .service(presets::create)
+        .service(presets::replace)
+        .service(presets::remove)
+        .service(presets::apply),
     )
     .service(
       web::scope("/system")

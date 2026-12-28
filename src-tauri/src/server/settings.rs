@@ -8,11 +8,38 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 
+use super::{error::ApiError, monitors::MonitorChange};
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct PresetContent {
+  name: String,
+  /// By monitor id.
+  pub monitors: BTreeMap<String, MonitorChange>,
+}
+
+impl PresetContent {
+  fn validate(&self) -> Result<(), ApiError> {
+    if self.name.trim().is_empty() {
+      return Err(ApiError::BadRequest("A preset needs a name".into()));
+    }
+
+    self.monitors.values().try_for_each(MonitorChange::validate)
+  }
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct Preset {
+  id: String,
+  #[serde(flatten)]
+  pub content: PresetContent,
+}
+
 #[derive(Clone, Default, Deserialize, Serialize)]
 #[serde(default)]
 struct Data {
   /// By monitor id, then by input code.
   input_names: BTreeMap<String, BTreeMap<u8, String>>,
+  presets: Vec<Preset>,
 }
 
 /// What the user configured, shared by every paired device.
@@ -49,6 +76,39 @@ impl Settings {
     })
   }
 
+  pub fn presets(&self) -> Vec<Preset> {
+    self.data().presets.clone()
+  }
+
+  pub fn preset(&self, id: &str) -> Result<Preset, ApiError> {
+    self.data().presets.iter().find(|preset| preset.id == id).cloned().ok_or_else(preset_not_found)
+  }
+
+  pub fn create_preset(&self, content: PresetContent) -> Result<(), ApiError> {
+    content.validate()?;
+
+    let id = getrandom::u64().map_err(io::Error::from)?;
+    let preset = Preset { id: format!("{id:016x}"), content };
+
+    Ok(self.change(|data| data.presets.push(preset))?)
+  }
+
+  pub fn replace_preset(&self, id: &str, content: PresetContent) -> Result<(), ApiError> {
+    content.validate()?;
+
+    let replaced = self.change(|data| {
+      let preset = data.presets.iter_mut().find(|preset| preset.id == id)?;
+      preset.content = content;
+      Some(())
+    })?;
+
+    replaced.ok_or_else(preset_not_found)
+  }
+
+  pub fn remove_preset(&self, id: &str) -> io::Result<()> {
+    self.change(|data| data.presets.retain(|preset| preset.id != id))
+  }
+
   fn data(&self) -> MutexGuard<'_, Data> {
     self.data.lock().unwrap_or_else(PoisonError::into_inner)
   }
@@ -72,6 +132,10 @@ impl Settings {
   }
 }
 
+fn preset_not_found() -> ApiError {
+  ApiError::NotFound("Preset not found".into())
+}
+
 #[cfg(test)]
 mod tests {
   use super::*;
@@ -92,5 +156,22 @@ mod tests {
 
     settings.rename_input("DEL:1", 0x11, "").unwrap();
     assert_eq!(Settings::load(path).unwrap().input_name("DEL:1", 0x11), None);
+  }
+
+  #[test]
+  fn presets_survive_a_restart() {
+    let path = test_path("presets");
+    let settings = Settings::load(path.clone()).unwrap();
+    let content: PresetContent = serde_json::from_str(
+      r#"{"name":"Movie","monitors":{"DEL:1":{"brightness":10},"GSM:1":{"power":false}}}"#,
+    )
+    .unwrap();
+
+    settings.create_preset(content.clone()).unwrap();
+
+    let restarted = Settings::load(path).unwrap().presets();
+
+    assert_eq!(restarted, settings.presets());
+    assert_eq!(restarted[0].content, content);
   }
 }

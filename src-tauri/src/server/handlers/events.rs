@@ -13,6 +13,7 @@ use crate::server::{
   handlers::{media_player::Player, system::SystemSchedule},
   live::{Event, Live},
   monitors::Monitor,
+  settings::Preset,
 };
 
 const KEEP_ALIVE: Duration = Duration::from_secs(15);
@@ -23,6 +24,7 @@ struct Client {
   volume: Receiver<Option<u8>>,
   schedules: Receiver<Vec<SystemSchedule>>,
   monitors: Receiver<Vec<Monitor>>,
+  presets: Receiver<Vec<Preset>>,
 }
 
 impl Client {
@@ -34,12 +36,14 @@ impl Client {
       volume: live.volume.subscribe(),
       schedules: live.schedules.subscribe(),
       monitors: live.monitors.subscribe(),
+      presets: live.presets.subscribe(),
     };
 
     client.players.mark_changed();
     client.volume.mark_changed();
     client.schedules.mark_changed();
     client.monitors.mark_changed();
+    client.presets.mark_changed();
     client
   }
 
@@ -55,6 +59,9 @@ impl Client {
       }
       Ok(()) = self.monitors.changed() => {
         line(&Event::Monitors(&self.monitors.borrow_and_update()))
+      }
+      Ok(()) = self.presets.changed() => {
+        line(&Event::Presets(&self.presets.borrow_and_update()))
       }
       () = tokio::time::sleep(KEEP_ALIVE) => Some(Bytes::from_static(b"\n")),
     }

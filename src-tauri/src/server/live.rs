@@ -20,7 +20,7 @@ use super::{
     system::{read_schedules, read_volume, SystemSchedule},
   },
   monitors::{Monitor, MonitorChange, Monitors},
-  settings::Settings,
+  settings::{Preset, PresetContent, Settings},
 };
 
 const RESYNC_INTERVAL: Duration = Duration::from_secs(5);
@@ -46,6 +46,7 @@ pub enum Event<'a> {
   Volume(Option<u8>),
   Schedules(&'a [SystemSchedule]),
   Monitors(&'a [Monitor]),
+  Presets(&'a [Preset]),
 }
 
 /// The state every connected client sees. Publishing an equal value notifies nobody.
@@ -55,6 +56,7 @@ pub struct Live {
   pub volume: watch::Sender<Option<u8>>,
   pub schedules: watch::Sender<Vec<SystemSchedule>>,
   pub monitors: watch::Sender<Vec<Monitor>>,
+  pub presets: watch::Sender<Vec<Preset>>,
   displays: Monitors,
   settings: Settings,
   monitor_changes: AtomicU64,
@@ -64,12 +66,13 @@ impl Live {
   pub fn start(tauri: AppHandle, settings: Settings) -> Arc<Self> {
     let live = Arc::new(Self {
       displays: Monitors::new(tauri.clone()),
-      settings,
       tauri,
       players: watch::Sender::default(),
       volume: watch::Sender::default(),
       schedules: watch::Sender::default(),
       monitors: watch::Sender::default(),
+      presets: watch::Sender::new(settings.presets()),
+      settings,
       monitor_changes: AtomicU64::default(),
     });
 
@@ -118,6 +121,49 @@ impl Live {
     });
 
     Ok(())
+  }
+
+  pub fn create_preset(&self, content: PresetContent) -> Result<(), ApiError> {
+    self.settings.create_preset(content)?;
+    self.publish_presets();
+
+    Ok(())
+  }
+
+  pub fn replace_preset(&self, id: &str, content: PresetContent) -> Result<(), ApiError> {
+    self.settings.replace_preset(id, content)?;
+    self.publish_presets();
+
+    Ok(())
+  }
+
+  pub fn remove_preset(&self, id: &str) -> Result<(), ApiError> {
+    self.settings.remove_preset(id)?;
+    self.publish_presets();
+
+    Ok(())
+  }
+
+  /// Skips monitors that aren't connected, and still applies the rest when one fails.
+  pub async fn apply_preset(&self, id: &str) -> Result<(), ApiError> {
+    let mut failures = Vec::new();
+
+    for (monitor, change) in self.settings.preset(id)?.content.monitors {
+      match self.change_monitor(&monitor, &change).await {
+        Ok(()) | Err(ApiError::NotFound(_)) => {}
+        Err(err) => failures.push(err.to_string()),
+      }
+    }
+
+    if failures.is_empty() {
+      return Ok(());
+    }
+
+    Err(ApiError::Internal(failures.join("; ")))
+  }
+
+  fn publish_presets(&self) {
+    self.presets.send_replace(self.settings.presets());
   }
 
   fn update_monitor(&self, id: &str, update: impl FnOnce(&mut Monitor)) {

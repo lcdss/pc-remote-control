@@ -73,6 +73,14 @@ pub struct MonitorChange {
 }
 
 impl MonitorChange {
+  pub fn validate(&self) -> Result<(), ApiError> {
+    if self.brightness.is_some_and(|value| value > 100) {
+      return Err(ApiError::BadRequest("Brightness out of bounds".into()));
+    }
+
+    Ok(())
+  }
+
   /// The features to write, in an order where the monitor is on for all of them.
   fn steps(&self) -> Vec<(&'static str, u8)> {
     let on = self.power.filter(|on| *on).map(|_| (POWER, POWER_ON));
@@ -136,9 +144,7 @@ impl Monitors {
   }
 
   pub async fn apply(&self, id: &str, change: &MonitorChange) -> Result<(), ApiError> {
-    if change.brightness.is_some_and(|value| value > 100) {
-      return Err(ApiError::BadRequest("Brightness out of bounds".into()));
-    }
+    change.validate()?;
 
     let known = self.find(id).await?;
     let is_listed = |code| known.inputs.iter().any(|input| input.code == code);

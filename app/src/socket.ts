@@ -1,3 +1,4 @@
+import { PcLink } from "pc-link";
 import { connect, type WebSocketConnection } from "websocket";
 import type { Connection } from "./connection";
 import type { Device, Monitor, Notice, PairingCode, Player, Preset, Schedule, Sound, SystemAction } from "./types";
@@ -11,6 +12,8 @@ const ANSWER_TIMEOUT = 10_000;
 
 /** The PC is there, but nothing listens on its port. */
 const REFUSED = "ECONNREFUSED";
+/** What answers doesn't have the certificate this device paired with. */
+const OTHER_PC = "ERR_OTHER_PC";
 
 const CLOSE_KEY_REPLACED = 4001;
 const CLOSE_QUITTING = 4003;
@@ -124,14 +127,18 @@ export async function followOnce(
 }
 
 function failureOf({ status, code }: { status?: number; code?: string }): Ending {
-  if (status) {
-    return status === 401 ? "rejected" : "lost";
+  switch (status ?? code) {
+    case 401:
+    case OTHER_PC:
+      return "rejected";
+    case REFUSED:
+      return "refused";
+    default:
+      return status ? "lost" : "unanswered";
   }
-
-  return code === REFUSED ? "refused" : "unanswered";
 }
 
-async function open({ address, key, name }: Connection) {
+async function open({ address, key, certificate = "", name }: Connection) {
   attempts += 1;
   const query = new URLSearchParams({ app: APP, attempt: String(attempts) });
 
@@ -140,7 +147,9 @@ async function open({ address, key, name }: Connection) {
   }
 
   const headers = { Authorization: `Bearer ${key}` };
-  const opening = connect(`ws://${address}/socket?${query}`, { headers });
+  // Encrypted from there to the PC
+  const port = await PcLink.openTunnel(address, certificate);
+  const opening = connect(`ws://127.0.0.1:${port}/socket?${query}`, { headers });
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<null>((resolve) => {
     timer = setTimeout(() => resolve(null), CONNECT_TIMEOUT);

@@ -1,20 +1,28 @@
 use std::{
-  fs::{self, OpenOptions},
-  io::{self, ErrorKind, Write},
-  os::unix::fs::OpenOptionsExt,
+  collections::VecDeque,
+  fs, io,
+  io::ErrorKind,
   path::{Path, PathBuf},
   time::{Duration, Instant},
 };
 
+use link::{
+  Fingerprint,
+  pairing::{self, Secret, Side},
+};
 use serde::Serialize;
 use tokio::sync::watch;
 
-use crate::error::Error;
+use crate::{error::Error, tls::write_secret};
 
 const CODE_LIFETIME: Duration = Duration::from_secs(120);
 const MAX_ATTEMPTS: u8 = 5;
-/// Any device can ask for new codes, so asking for one doesn't give more attempts before this.
-const ATTEMPTS_RENEW_AFTER: Duration = Duration::from_secs(30);
+/// Any device can ask for new codes, so asking for one doesn't give more attempts before this. It
+/// doubles after each time that had a wrong code, or trying nonstop would find one in weeks.
+const FIRST_WAIT: Duration = Duration::from_secs(30);
+const LONGEST_WAIT: Duration = Duration::from_secs(60 * 60);
+/// Devices can start exchanges and leave them.
+const MAX_EXCHANGES: usize = 8;
 
 pub struct Pairing {
   code: String,
@@ -23,6 +31,9 @@ pub struct Pairing {
   expires_at: Instant,
   attempts_left: u8,
   attempts_since: Instant,
+  wait: Duration,
+  /// With their numbers. They end with the code.
+  exchanges: VecDeque<(u64, Secret)>,
 }
 
 /// A code as the PC shows it.
@@ -43,11 +54,28 @@ impl Pairing {
       expires_at: now + CODE_LIFETIME,
       attempts_left: MAX_ATTEMPTS,
       attempts_since: now,
+      wait: FIRST_WAIT,
+      exchanges: VecDeque::new(),
     }
   }
 
   fn is_waiting(&self, now: Instant) -> bool {
     now < self.expires_at
+  }
+
+  /// Counts the attempts and the wait on from the code before.
+  fn follow(&mut self, before: &Self, now: Instant) {
+    if now < before.attempts_since + before.wait {
+      self.attempts_left = before.attempts_left;
+      self.attempts_since = before.attempts_since;
+      self.wait = before.wait;
+    } else {
+      self.wait = before.next_wait();
+    }
+  }
+
+  fn next_wait(&self) -> Duration {
+    if self.attempts_left < MAX_ATTEMPTS { LONGEST_WAIT.min(self.wait * 2) } else { self.wait }
   }
 
   pub fn shown(&self, now: Instant) -> ShownCode {
@@ -61,16 +89,24 @@ impl Pairing {
   }
 }
 
+/// What the PC sends to a device that knew the code.
+#[derive(Debug, PartialEq)]
+pub struct Redeemed {
+  pub proof: Vec<u8>,
+  pub key: String,
+}
+
 /// Holds the key shared by every paired device and the code that hands it out.
 pub struct Auth {
   path: PathBuf,
+  certificate: Fingerprint,
   key: watch::Sender<String>,
   /// Empty again once a device pairs. A code that stopped working stays, so the PC can say so.
   pairing: watch::Sender<Option<Pairing>>,
 }
 
 impl Auth {
-  pub fn load(path: PathBuf) -> io::Result<Self> {
+  pub fn load(path: PathBuf, certificate: Fingerprint) -> io::Result<Self> {
     let key = match fs::read_to_string(&path) {
       Ok(key) if !key.is_empty() => key,
       Ok(_) => create_key(&path)?,
@@ -78,7 +114,7 @@ impl Auth {
       Err(err) => return Err(err),
     };
 
-    Ok(Self { path, key: watch::Sender::new(key), pairing: watch::Sender::new(None) })
+    Ok(Self { path, certificate, key: watch::Sender::new(key), pairing: watch::Sender::new(None) })
   }
 
   pub fn key(&self) -> String {
@@ -120,9 +156,17 @@ impl Auth {
     self.pairing.send_replace(None);
   }
 
-  /// Replaces the code with one asked for on the PC itself.
+  /// Replaces the code with one asked for on the PC itself, which always gets all its attempts.
   pub fn start_pairing(&self, now: Instant) -> io::Result<()> {
-    self.pairing.send_replace(Some(Pairing::new(create_code()?, None, now)));
+    let mut next = Pairing::new(create_code()?, None, now);
+
+    self.pairing.send_modify(|pairing| {
+      if let Some(before) = pairing {
+        next.wait = before.next_wait();
+      }
+
+      *pairing = Some(next);
+    });
 
     Ok(())
   }
@@ -139,10 +183,7 @@ impl Auth {
           return true;
         }
 
-        if now < current.attempts_since + ATTEMPTS_RENEW_AFTER {
-          next.attempts_left = current.attempts_left;
-          next.attempts_since = current.attempts_since;
-        }
+        next.follow(current, now);
       }
 
       if next.attempts_left == 0 {
@@ -157,22 +198,51 @@ impl Auth {
     result
   }
 
-  /// Exchanges a pairing code for the key. A code works once.
-  pub fn redeem(&self, code: &str, now: Instant) -> Option<String> {
-    let mut key = None;
+  /// Starts to compare codes with a device. Gives the exchange's number and the PC's half, or
+  /// nothing while no code is waiting.
+  pub fn start_exchange(&self, message: &[u8], now: Instant) -> io::Result<Option<(u64, Vec<u8>)>> {
+    let number = getrandom::u64()? >> 12;
+    let mut started = None;
 
     self.pairing.send_if_modified(|pairing| {
       let Some(waiting) = pairing.as_mut().filter(|pairing| pairing.is_waiting(now)) else {
         return false;
       };
 
-      if waiting.code == code {
-        *pairing = None;
-        key = Some(self.key());
-        return true;
+      if let Some((secret, answer)) = pairing::answer(&waiting.code, &self.certificate, message) {
+        waiting.exchanges.truncate(MAX_EXCHANGES - 1);
+        waiting.exchanges.push_front((number, secret));
+        started = Some((number, answer));
       }
 
+      false
+    });
+
+    Ok(started)
+  }
+
+  /// Gives the key to a device that proves it knows the code. A code works once.
+  pub fn redeem(&self, exchange: u64, proof: &[u8], now: Instant) -> Option<Redeemed> {
+    let mut redeemed = None;
+
+    self.pairing.send_if_modified(|pairing| {
+      let Some(waiting) = pairing.as_mut().filter(|pairing| pairing.is_waiting(now)) else {
+        return false;
+      };
+      let Some(at) = waiting.exchanges.iter().position(|(number, _)| *number == exchange) else {
+        return false;
+      };
+      let Some((_, secret)) = waiting.exchanges.remove(at) else {
+        return false;
+      };
+
       waiting.attempts_left -= 1;
+
+      if secret.accepts(Side::Device, proof) {
+        *pairing = None;
+        redeemed = Some(Redeemed { proof: secret.proof(Side::Pc), key: self.key() });
+        return true;
+      }
 
       if waiting.attempts_left == 0 {
         waiting.expires_at = now;
@@ -181,7 +251,7 @@ impl Auth {
       waiting.attempts_left == 0
     });
 
-    key
+    redeemed
   }
 
   pub fn accepts(&self, key: &str) -> bool {
@@ -196,18 +266,8 @@ fn create_code() -> io::Result<String> {
 fn create_key(path: &Path) -> io::Result<String> {
   let mut bytes = [0; 32];
   getrandom::fill(&mut bytes)?;
-  let key: String = bytes.iter().map(|byte| format!("{byte:02x}")).collect();
-
-  if let Some(dir) = path.parent() {
-    fs::create_dir_all(dir)?;
-  }
-
-  // The window reads this file at any moment, so it's never there half written
-  let temporary = path.with_extension("tmp");
-  let mut file =
-    OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(&temporary)?;
-  file.write_all(key.as_bytes())?;
-  fs::rename(&temporary, path)?;
+  let key = link::hex::encode(&bytes);
+  write_secret(path, &key)?;
 
   Ok(key)
 }
@@ -219,11 +279,26 @@ pub mod tests {
   pub fn test_auth(name: &str) -> Auth {
     let dir = std::env::temp_dir().join(format!("pc-remote-control-{}", std::process::id()));
 
-    Auth::load(dir.join(name)).unwrap()
+    Auth::load(dir.join(name), certificate()).unwrap()
+  }
+
+  fn certificate() -> Fingerprint {
+    Fingerprint::of(b"this PC")
   }
 
   fn code(auth: &Auth) -> String {
     auth.pairing.borrow().as_ref().unwrap().code.clone()
+  }
+
+  /// What a device does. Gives the key.
+  pub fn redeem(auth: &Auth, code: &str, now: Instant) -> Option<String> {
+    let (started, message) = pairing::start(code, &auth.certificate);
+    let (exchange, answer) = auth.start_exchange(&message, now).unwrap()?;
+    let secret = started.finish(&answer).unwrap();
+    let redeemed = auth.redeem(exchange, &secret.proof(Side::Device), now)?;
+
+    assert!(secret.accepts(Side::Pc, &redeemed.proof));
+    Some(redeemed.key)
   }
 
   fn wrong(code: &str) -> &'static str {
@@ -232,7 +307,7 @@ pub mod tests {
 
   fn try_wrong_codes(auth: &Auth, times: u8, now: Instant) {
     for _ in 0..times {
-      assert_eq!(auth.redeem(wrong(&code(auth)), now), None);
+      assert_eq!(redeem(auth, wrong(&code(auth)), now), None);
     }
   }
 
@@ -243,8 +318,8 @@ pub mod tests {
     auth.start_pairing(now).unwrap();
     let code = code(&auth);
 
-    assert_eq!(auth.redeem(&code, now), Some(auth.key()));
-    assert_eq!(auth.redeem(&code, now), None);
+    assert_eq!(redeem(&auth, &code, now), Some(auth.key()));
+    assert_eq!(redeem(&auth, &code, now), None);
   }
 
   #[test]
@@ -253,7 +328,7 @@ pub mod tests {
     let now = Instant::now();
     auth.start_pairing(now).unwrap();
 
-    assert_eq!(auth.redeem(&code(&auth), now + CODE_LIFETIME), None);
+    assert_eq!(redeem(&auth, &code(&auth), now + CODE_LIFETIME), None);
   }
 
   #[test]
@@ -263,7 +338,7 @@ pub mod tests {
     auth.start_pairing(now).unwrap();
     auth.reset().unwrap();
 
-    assert_eq!(auth.redeem(&code(&auth), Instant::now()), None);
+    assert_eq!(redeem(&auth, &code(&auth), Instant::now()), None);
   }
 
   #[test]
@@ -278,7 +353,42 @@ pub mod tests {
     assert_eq!(auth.pairing.borrow().as_ref().unwrap().from.as_deref(), Some("Phone"));
 
     auth.request_code("Phone".into(), true, now).unwrap();
-    assert_eq!(auth.redeem(&first, now), None);
+    assert_eq!(redeem(&auth, &first, now), None);
+  }
+
+  #[test]
+  fn an_exchange_ends_with_its_code_and_its_first_proof() {
+    let auth = test_auth("exchange");
+    let now = Instant::now();
+    auth.start_pairing(now).unwrap();
+    let start = || {
+      let (started, message) = pairing::start(&code(&auth), &certificate());
+      let (exchange, answer) = auth.start_exchange(&message, now).unwrap().unwrap();
+
+      (exchange, started.finish(&answer).unwrap().proof(Side::Device))
+    };
+
+    let (tried, proof) = start();
+    assert_eq!(auth.redeem(tried, b"wrong", now), None);
+    assert_eq!(auth.redeem(tried, &proof, now), None);
+
+    let (replaced, proof) = start();
+    auth.request_code("Phone".into(), true, now).unwrap();
+    assert_eq!(auth.redeem(replaced, &proof, now), None);
+  }
+
+  #[test]
+  fn two_devices_can_try_at_once() {
+    let auth = test_auth("two");
+    let now = Instant::now();
+    auth.start_pairing(now).unwrap();
+    let (started, message) = pairing::start(&code(&auth), &certificate());
+    let (exchange, answer) = auth.start_exchange(&message, now).unwrap().unwrap();
+
+    try_wrong_codes(&auth, 1, now);
+
+    let proof = started.finish(&answer).unwrap().proof(Side::Device);
+    assert!(auth.redeem(exchange, &proof, now).is_some());
   }
 
   #[test]
@@ -291,18 +401,44 @@ pub mod tests {
     auth.request_code("Phone".into(), true, now).unwrap();
     try_wrong_codes(&auth, 1, now);
 
-    assert_eq!(auth.redeem(&code(&auth), now), None);
+    assert_eq!(redeem(&auth, &code(&auth), now), None);
     assert!(auth.request_code("Phone".into(), false, now).is_err());
 
-    let later = now + ATTEMPTS_RENEW_AFTER;
+    let later = now + FIRST_WAIT;
     auth.request_code("Phone".into(), false, later).unwrap();
-    assert_eq!(auth.redeem(&code(&auth), later), Some(auth.key()));
+    assert_eq!(redeem(&auth, &code(&auth), later), Some(auth.key()));
+  }
+
+  #[test]
+  fn wrong_codes_make_the_wait_longer() {
+    let auth = test_auth("wait");
+    let mut now = Instant::now();
+    let mut wait = FIRST_WAIT;
+    auth.request_code("Phone".into(), false, now).unwrap();
+
+    for _ in 0..10 {
+      // One less than all of them doesn't avoid the longer wait
+      try_wrong_codes(&auth, MAX_ATTEMPTS - 1, now);
+      auth.request_code("Phone".into(), true, now + wait / 2).unwrap();
+      assert_eq!(auth.pairing.borrow().as_ref().unwrap().attempts_left, 1);
+
+      now += wait;
+      wait = LONGEST_WAIT.min(wait * 2);
+      auth.request_code("Phone".into(), true, now).unwrap();
+      assert_eq!(auth.pairing.borrow().as_ref().unwrap().attempts_left, MAX_ATTEMPTS);
+    }
+
+    assert_eq!(wait, LONGEST_WAIT);
+    try_wrong_codes(&auth, MAX_ATTEMPTS, now);
+
+    auth.start_pairing(now).unwrap();
+    assert_eq!(redeem(&auth, &code(&auth), now), Some(auth.key()));
   }
 
   #[test]
   fn key_survives_a_restart() {
     let auth = test_auth("restart");
 
-    assert_eq!(Auth::load(auth.path.clone()).unwrap().key(), auth.key());
+    assert_eq!(Auth::load(auth.path.clone(), certificate()).unwrap().key(), auth.key());
   }
 }

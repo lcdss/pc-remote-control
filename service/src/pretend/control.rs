@@ -45,6 +45,8 @@ enum Control {
   Code,
   /// Gives the key, as if already paired.
   Key,
+  /// Gives the fingerprint that comes with the key.
+  Certificate,
 }
 
 #[derive(Clone)]
@@ -115,6 +117,9 @@ impl Controlled {
       Control::Log => return json!(self.pc.log()),
       Control::Code => return json!(self.server.auth.shown_code().map(|shown| shown.code)),
       Control::Key => return json!(self.server.auth.key()),
+      Control::Certificate => {
+        return json!(self.server.certificate.fingerprint().to_string());
+      }
     }
 
     Value::Null

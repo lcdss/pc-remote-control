@@ -1,12 +1,20 @@
 use std::{net::SocketAddr, path::PathBuf, sync::Arc, time::Duration};
 
 use futures_util::{SinkExt, StreamExt};
+use link::{Fingerprint, client};
+use rcgen::KeyPair;
+use rustls::{
+  ServerConfig,
+  crypto::ring,
+  sign::{CertifiedKey, SingleCertAndKey},
+};
 use serde_json::{Value, json};
 use tokio::{
-  net::TcpStream,
+  net::{TcpListener, TcpStream},
   sync::oneshot,
   time::{Instant, timeout},
 };
+use tokio_rustls::TlsAcceptor;
 use tokio_tungstenite::{
   MaybeTlsStream, WebSocketStream, connect_async,
   tungstenite::{self, Message, client::IntoClientRequest},
@@ -18,6 +26,7 @@ use crate::{
   pretend::PretendPc,
   requests::{self, Sender},
   state::{PowerAction, State, publish},
+  tls::Certificate,
 };
 
 const PATIENCE: Duration = Duration::from_secs(5);
@@ -51,7 +60,9 @@ fn test_dir(name: &str) -> PathBuf {
 
 impl TestPc {
   async fn try_connect(&self, app: &str, attempt: u64, key: &str) -> Result<Device, u16> {
-    let url = format!("ws://{}/socket?app={app}&attempt={attempt}&device=Phone", self.address);
+    let certificate = self.server.certificate.fingerprint();
+    let port = client::open_tunnel(&self.address.to_string(), certificate).await.unwrap();
+    let url = format!("ws://127.0.0.1:{port}/socket?app={app}&attempt={attempt}&device=Phone");
     let mut request = url.into_client_request().unwrap();
     request.headers_mut().insert("Authorization", format!("Bearer {key}").parse().unwrap());
 
@@ -129,6 +140,74 @@ async fn only_the_current_key_connects() {
   pc.server.auth.reset().unwrap();
 
   assert_eq!(pc.try_connect("app", 2, &key).await.err(), Some(401));
+}
+
+#[tokio::test]
+async fn a_device_pairs_with_the_code_the_pc_shows() {
+  let pc = test_pc("pair").await;
+  let address = pc.address.to_string();
+
+  assert_eq!(client::request_code(&address, "Phone".into(), false).await.unwrap(), 204);
+  let code = pc.server.auth.shown_code().unwrap().code;
+  let wrong = if code == "000000" { "000001" } else { "000000" };
+
+  assert!(client::pair(&address, wrong).await.unwrap().is_none());
+  let paired = client::pair(&address, &code).await.unwrap().unwrap();
+
+  assert_eq!(paired.key, pc.server.auth.key());
+  assert_eq!(paired.certificate, pc.server.certificate.fingerprint());
+}
+
+#[tokio::test]
+async fn a_device_refuses_a_pc_with_another_certificate() {
+  let pc = test_pc("other").await;
+  let other = Fingerprint::of(b"other");
+
+  let error = client::open_tunnel(&pc.address.to_string(), other).await.unwrap_err();
+
+  assert!(client::is_other_pc(&error));
+}
+
+#[tokio::test]
+#[allow(deprecated)]
+async fn a_device_refuses_a_pc_that_only_copied_the_certificate() {
+  let real = Certificate::load(&test_dir("real")).unwrap();
+  let own_key = KeyPair::generate().unwrap().serialize_der().try_into().unwrap();
+  let signer = ring::sign::any_supported_type(&own_key).unwrap();
+  let copied = CertifiedKey::new(vec![real.certificate.clone()], signer);
+  let config = ServerConfig::builder_with_provider(Arc::new(ring::default_provider()))
+    .with_protocol_versions(&[&rustls::version::TLS13])
+    .unwrap()
+    .with_no_client_auth()
+    .with_cert_resolver(Arc::new(SingleCertAndKey::from(copied)));
+  let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+  let address = listener.local_addr().unwrap().to_string();
+  tokio::spawn(async move {
+    let (stream, _) = listener.accept().await.unwrap();
+    TlsAcceptor::from(Arc::new(config)).accept(stream).await
+  });
+
+  let error = client::open_tunnel(&address, real.fingerprint()).await.unwrap_err();
+
+  assert!(client::is_other_pc(&error));
+}
+
+#[tokio::test]
+async fn nothing_is_said_without_encryption() {
+  let pc = test_pc("plain").await;
+
+  assert!(connect_async(format!("ws://{}/socket", pc.address)).await.is_err());
+}
+
+#[tokio::test]
+async fn a_device_that_stalls_holds_back_nobody() {
+  let pc = test_pc("stall").await;
+  let _stalled = TcpStream::connect(pc.address).await.unwrap();
+  let start = Instant::now();
+
+  pc.connect().await;
+
+  assert!(start.elapsed() < Duration::from_secs(2));
 }
 
 #[tokio::test]

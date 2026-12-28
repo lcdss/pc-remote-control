@@ -7,7 +7,10 @@ use std::{
 use tokio::{sync::mpsc, time::timeout};
 use zbus::{OwnedVariant, interface};
 
-use crate::{Server, notification::show_codes, pretend::PretendPc, state::State, test_bus::Bus};
+use crate::{
+  Server, auth::tests::redeem, notification::show_codes, pretend::PretendPc, state::State,
+  test_bus::Bus,
+};
 
 const PATIENCE: Duration = Duration::from_secs(3);
 
@@ -74,6 +77,6 @@ async fn a_requested_code_shows_until_a_device_pairs() {
   assert_eq!(next().await, Shown::Closed(7));
   assert_eq!(next().await, notification());
 
-  auth.redeem(&code, Instant::now()).unwrap();
+  redeem(auth, &code, Instant::now()).unwrap();
   assert_eq!(next().await, Shown::Closed(7));
 }

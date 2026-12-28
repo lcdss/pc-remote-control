@@ -245,7 +245,7 @@ export function Pair(props: PairProps) {
   const ask = async (options?: { wantsNew: boolean }) => {
     try {
       const isShown = await requestCode(address, options);
-      error.set(isShown ? "" : "Too many wrong codes. Wait half a minute, then ask for a new one.");
+      error.set(isShown ? "" : "Too many wrong codes. Show a new one on the PC, under Devices, or try again later.");
 
       return isShown;
     } catch (cause) {
@@ -273,7 +273,8 @@ export function Pair(props: PairProps) {
       const paired = await pair(address, code());
 
       if (paired) {
-        setConnection({ address, key: paired.key, wake: paired.wake, name: deviceName() });
+        const { key, certificate, wake } = paired;
+        setConnection({ address, key, certificate, wake: wake ?? undefined, name: deviceName() });
         props.onPaired();
       } else {
         error.set("Wrong or expired code. Type it again or ask for a new one.");

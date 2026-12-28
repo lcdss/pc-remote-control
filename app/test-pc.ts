@@ -21,6 +21,7 @@ interface Controls {
   /** Gives the code the PC shows. */
   code: undefined;
   key: undefined;
+  certificate: undefined;
 }
 
 /** Changes the pretend PC, and resolves with its answer. */

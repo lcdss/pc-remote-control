@@ -1,4 +1,5 @@
 import { open } from "nsh/test";
+import type { Connection } from "./src/connection";
 import type { Player } from "./src/types";
 import { control, PC_ADDRESS } from "./test-pc";
 
@@ -27,9 +28,15 @@ export async function openOnCode() {
   return app;
 }
 
+/** What a paired phone keeps. */
+export async function pairedWith(address: string): Promise<Connection> {
+  const [key, certificate] = await Promise.all([control("key"), control("certificate")]);
+
+  return { address, key: String(key), certificate: String(certificate), name: "Phone" };
+}
+
 export async function openPaired() {
-  const connection = { address: PC_ADDRESS, key: await control("key"), name: "Phone" };
-  const app = await openOnPhone({ connection: JSON.stringify(connection) });
+  const app = await openOnPhone({ connection: JSON.stringify(await pairedWith(PC_ADDRESS)) });
   await app.waitFor("Sintel");
 
   return app;

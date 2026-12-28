@@ -1,14 +1,11 @@
 import { appInfo, platform, signal, Storage } from "nsh";
-import { type FoundPc, PcLink } from "pc-link";
-
-export interface WakeTarget {
-  mac: string;
-  broadcast: string;
-}
+import { type FoundPc, PcLink, type WakeTarget } from "pc-link";
 
 export interface Connection {
   address: string;
   key?: string;
+  /** The fingerprint of the certificate that proves this is the PC. Comes with the key. */
+  certificate?: string;
   /** How the PC lists this device. */
   name?: string;
   /** What this device needs to turn the PC on. */
@@ -16,7 +13,7 @@ export interface Connection {
 }
 
 /** A PC to pair with. */
-export type { FoundPc };
+export type { FoundPc, WakeTarget };
 
 const STORAGE_KEY = "connection";
 const DEFAULT_NAME = "My phone";
@@ -51,8 +48,8 @@ export function startService() {
 
 /** Reads the service's key, which changes when access is reset. */
 export async function readLocalConnection() {
-  const { address, key } = await PcLink.readLocal(APP_ID);
-  setConnection({ address, key, name: "This PC" });
+  const { address, key, certificate } = await PcLink.readLocal(APP_ID);
+  setConnection({ address, key, certificate, name: "This PC" });
 }
 
 /** What the PC calls this device. */
@@ -62,16 +59,13 @@ export function renameDevice(name: string) {
   setConnection({ ...(connection() as Connection), name });
 }
 
-/** Keeps the name for the next pairing. */
-function pairAgain() {
-  const { address, name } = connection() as Connection;
-  setConnection({ address, name });
-}
-
 /** Goes back to the search, unless the rejected key was already replaced. */
 export function forgetKey(rejected: string) {
-  if (connection()?.key === rejected) {
-    pairAgain();
+  const { address, key, name } = connection() as Connection;
+
+  if (key === rejected) {
+    // The next pairing starts with the same name
+    setConnection({ address, name });
   }
 }
 

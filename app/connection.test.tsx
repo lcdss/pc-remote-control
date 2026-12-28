@@ -1,6 +1,7 @@
 import { beforeEach, expect, open, test } from "nsh/test";
+import type { Connection } from "./src/connection";
 import { wakeRuns } from "./src/wake-pattern";
-import { openOnCode, openOnPc, openOnPhone, openPaired } from "./test-app";
+import { openOnCode, openOnPc, openOnPhone, openPaired, pairedWith } from "./test-app";
 import { control, PC_ADDRESS } from "./test-pc";
 
 beforeEach(async () => {
@@ -62,17 +63,26 @@ test("a wrong code can be typed again, or replaced", async () => {
   await app.waitFor("Sintel");
 });
 
-test("a rejected key leads back to the search, and keeps the phone's name", async () => {
-  const connection = { address: PC_ADDRESS, key: "old", name: "Phone" };
+const OTHER_CERTIFICATE = "00".repeat(32);
+
+async function expectNewPairing(connection: Connection) {
   const app = await openOnPhone({ connection: JSON.stringify(connection) });
 
   await app.waitFor("Connect to your PC");
-  expect(JSON.parse(app.storage().connection).name).toBe("Phone");
+  expect(JSON.parse(app.storage().connection)).toEqual({ address: PC_ADDRESS, name: "Phone" });
+}
+
+test("a rejected key leads back to the search, and keeps the phone's name", async () => {
+  await expectNewPairing({ ...(await pairedWith(PC_ADDRESS)), key: "old" });
+});
+
+test("a PC with another certificate has to be paired with again", async () => {
+  await expectNewPairing({ ...(await pairedWith(PC_ADDRESS)), certificate: OTHER_CERTIFICATE });
 });
 
 test("a new name reaches the PC", async () => {
   // Not the address of this PC itself, which only the window uses
-  const connection = { address: "192.168.77.1:18112", key: await control("key"), name: "Phone" };
+  const connection = await pairedWith("192.168.77.1:18112");
   const phone = await openOnPhone({ connection: JSON.stringify(connection) });
   await phone.waitFor("Sintel");
   const window = await openOnPc();
@@ -114,7 +124,7 @@ const openWithoutPc = (address: string) =>
   open("./App.tsx", {
     platform: "android",
     network: "live",
-    storage: { connection: JSON.stringify({ address, key: "key", wake: WAKE }) },
+    storage: { connection: JSON.stringify({ address, key: "key", certificate: OTHER_CERTIFICATE, wake: WAKE }) },
     clock: {},
   });
 

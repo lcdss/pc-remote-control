@@ -4,7 +4,7 @@ use std::{
   path::Path,
   sync::Arc,
   thread,
-  time::{Duration, Instant},
+  time::Instant,
 };
 
 use axum::{
@@ -13,13 +13,13 @@ use axum::{
   http::{HeaderMap, StatusCode, header},
   response::{IntoResponse, Response},
   routing::{get, post},
-  serve::ListenerExt,
 };
-use link::discovery;
-use serde::{Deserialize, Serialize};
-use socket2::SockRef;
+use link::{
+  KEY_FILE, discovery, hex,
+  pairing::{CodeRequest, FinishAnswer, FinishRequest, StartAnswer, StartRequest},
+};
 use tokio::{
-  net::{TcpListener, TcpStream},
+  net::TcpListener,
   sync::{broadcast, watch},
 };
 
@@ -28,19 +28,18 @@ use crate::{
   devices::{Devices, clean_name},
   error::Error,
   lanes::Lanes,
-  network::{Wake, WakeTarget, pc_name, wake},
+  network::{Wake, pc_name, wake},
   pc::Pc,
   requests::Lane,
   settings::{Preset, PresetContent, Settings},
   socket::{self, Ending},
   state::{Monitor, State},
+  tls::{Certificate, Peer, TlsListener},
 };
-
-/// How long a device that lost its network still counts as connected.
-const UNACKNOWLEDGED_TIMEOUT: Duration = Duration::from_secs(20);
 
 /// Everything the connected devices share.
 pub struct Server {
+  pub(crate) certificate: Certificate,
   pub(crate) auth: Auth,
   pub(crate) settings: Settings,
   pub(crate) state: Arc<State>,
@@ -55,10 +54,12 @@ pub struct Server {
 impl Server {
   /// Reads the key and the settings from the folder, and creates what is missing.
   pub fn new(config_dir: &Path, state: Arc<State>, pc: Arc<dyn Pc>) -> io::Result<Arc<Self>> {
+    let certificate = Certificate::load(config_dir)?;
     let settings = Settings::load(config_dir.join("settings.json"))?;
 
     Ok(Arc::new(Self {
-      auth: Auth::load(config_dir.join("key"))?,
+      auth: Auth::load(config_dir.join(KEY_FILE), certificate.fingerprint())?,
+      certificate,
       presets: watch::Sender::new(settings.presets()),
       settings,
       state,
@@ -77,6 +78,7 @@ impl Server {
   ) -> io::Result<()> {
     let listener = TcpListener::bind(address).await?;
     let address = listener.local_addr()?;
+    let listener = TlsListener::start(listener, &self.certificate)?;
     let discovery = UdpSocket::bind(address)?;
     let server = self.clone();
     thread::spawn(move || {
@@ -86,9 +88,9 @@ impl Server {
 
     on_ready();
 
-    let routes = self.routes().into_make_service_with_connect_info::<SocketAddr>();
+    let routes = self.routes().into_make_service_with_connect_info::<Peer>();
 
-    axum::serve(listener.tap_io(|stream| drop_when_unreachable(stream)), routes).await
+    axum::serve(listener, routes).await
   }
 
   pub fn has_window(&self) -> bool {
@@ -103,8 +105,9 @@ impl Server {
 
   fn routes(self: Arc<Self>) -> Router {
     Router::new()
-      .route("/pair", post(pair))
       .route("/pair/code", post(request_code))
+      .route("/pair/start", post(start_pairing))
+      .route("/pair/finish", post(finish_pairing))
       .route("/art/{player}", get(cover_art))
       .route("/socket", get(socket::connect))
       .with_state(self)
@@ -176,53 +179,41 @@ impl Server {
   }
 }
 
-fn drop_when_unreachable(stream: &TcpStream) {
-  if let Err(err) = SockRef::from(stream).set_tcp_user_timeout(Some(UNACKNOWLEDGED_TIMEOUT)) {
-    eprintln!("A device that loses its network will stay listed for longer: {err}");
-  }
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct CodePayload {
-  /// How the device calls itself.
-  name: String,
-  /// Whether to replace a code that is already waiting.
-  wants_new: bool,
-}
-
 /// Shows a code on the PC, for a device that isn't paired yet.
 async fn request_code(
   Extension(server): Extension<Arc<Server>>,
-  Json(payload): Json<CodePayload>,
+  Json(request): Json<CodeRequest>,
 ) -> Result<StatusCode, Error> {
   let name =
-    clean_name(&payload.name).ok_or_else(|| Error::BadRequest("The device has no name".into()))?;
-  server.auth.request_code(name, payload.wants_new, Instant::now())?;
+    clean_name(&request.name).ok_or_else(|| Error::BadRequest("The device has no name".into()))?;
+  server.auth.request_code(name, request.wants_new, Instant::now())?;
 
   Ok(StatusCode::NO_CONTENT)
 }
 
-#[derive(Deserialize)]
-struct PairPayload {
-  code: String,
+fn wrong_code() -> Error {
+  Error::BadRequest("Wrong or expired code".into())
 }
 
-#[derive(Serialize)]
-struct PairResponse {
-  key: String,
-  #[serde(skip_serializing_if = "Option::is_none")]
-  wake: Option<WakeTarget>,
-}
-
-async fn pair(
+/// A device's code is never sent. Both sides prove they know it.
+async fn start_pairing(
   Extension(server): Extension<Arc<Server>>,
-  Json(payload): Json<PairPayload>,
-) -> Result<Json<PairResponse>, Error> {
-  let key = server
-    .auth
-    .redeem(&payload.code, Instant::now())
-    .ok_or_else(|| Error::BadRequest("Wrong or expired code".into()))?;
+  Json(request): Json<StartRequest>,
+) -> Result<Json<StartAnswer>, Error> {
+  let message = hex::decode(&request.message).ok_or_else(wrong_code)?;
+  let started = server.auth.start_exchange(&message, Instant::now())?;
+  let (exchange, answer) = started.ok_or_else(wrong_code)?;
+
+  Ok(Json(StartAnswer { exchange, message: hex::encode(&answer) }))
+}
+
+async fn finish_pairing(
+  Extension(server): Extension<Arc<Server>>,
+  Json(request): Json<FinishRequest>,
+) -> Result<Json<FinishAnswer>, Error> {
+  let proof = hex::decode(&request.proof).ok_or_else(wrong_code)?;
+  let redeemed =
+    server.auth.redeem(request.exchange, &proof, Instant::now()).ok_or_else(wrong_code)?;
 
   let wake = match wake().await {
     Ok(Wake::By(target)) => Some(target),
@@ -233,7 +224,7 @@ async fn pair(
     }
   };
 
-  Ok(Json(PairResponse { key, wake }))
+  Ok(Json(FinishAnswer { proof: hex::encode(&redeemed.proof), key: redeemed.key, wake }))
 }
 
 /// Only the player says which file to read, never the request.

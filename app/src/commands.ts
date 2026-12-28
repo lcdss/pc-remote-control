@@ -1,10 +1,9 @@
+import { PcLink } from "pc-link";
 import { type Connection, connection, deviceName, type WakeTarget } from "./connection";
 import { showError } from "./messages";
 import { ask, RequestError } from "./socket";
 import type { MonitorChange, PresetContent, SystemAction } from "./types";
 
-const PAIR_TIMEOUT = 5_000;
-const COVER_TIMEOUT = 10_000;
 /** A monitor can be waiting behind a preset. */
 const MONITOR_TIMEOUT = 30_000;
 
@@ -90,48 +89,29 @@ export const startPairing = () => run("startPairing");
 /** Disconnects every paired device. */
 export const resetAccess = () => run("resetAccess");
 
+const CODE_SHOWN = 204;
 const TOO_MANY_ATTEMPTS = 429;
-
-function post(address: string, path: string, body: unknown) {
-  return fetch(`http://${address}${path}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-    signal: AbortSignal.timeout(PAIR_TIMEOUT),
-  });
-}
 
 /**
  * Makes the PC show a code for this device. One that is already waiting stays, unless this wants a
  * new one. Resolves with false after too many wrong codes. Rejects when the PC can't be reached.
  */
 export async function requestCode(address: string, { wantsNew = false } = {}) {
-  const response = await post(address, "/pair/code", { name: deviceName(), wantsNew });
+  const status = await PcLink.requestCode(address, deviceName(), wantsNew);
 
-  if (!response.ok && response.status !== TOO_MANY_ATTEMPTS) {
-    throw new Error(`No code: ${response.status}`);
+  if (status !== CODE_SHOWN && status !== TOO_MANY_ATTEMPTS) {
+    throw new Error(`No code: ${status}`);
   }
 
-  return response.ok;
+  return status === CODE_SHOWN;
 }
 
 /** Null when the PC refuses the code. Rejects when it can't be reached. */
-export async function pair(address: string, code: string) {
-  const response = await post(address, "/pair", { code });
-
-  return response.ok ? ((await response.json()) as { key: string; wake?: WakeTarget }) : null;
-}
+export const pair = (address: string, code: string) => PcLink.pair(address, code);
 
 export async function loadCoverArt(player: string) {
-  const { address, key } = connection() as Connection;
-  const response = await fetch(`http://${address}/art/${encodeURIComponent(player)}`, {
-    headers: { Authorization: `Bearer ${key}` },
-    signal: AbortSignal.timeout(COVER_TIMEOUT),
-  });
+  const { address, key = "", certificate = "" } = connection() as Connection;
+  const { mime, bytes } = await PcLink.coverArt(address, certificate, key, encodeURIComponent(player));
 
-  if (!response.ok) {
-    throw new Error(`No cover art: ${response.status}`);
-  }
-
-  return response.blob();
+  return new Blob([bytes], { type: mime });
 }

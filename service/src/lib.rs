@@ -21,6 +21,7 @@ mod socket;
 mod sound;
 pub mod state;
 mod this_pc;
+mod tls;
 
 pub use error::Error;
 pub use server::Server;

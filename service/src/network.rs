@@ -1,6 +1,7 @@
 use std::{fs, io, path::Path};
 
-use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use link::pairing::WakeTarget;
+use serde::{Deserialize, de::DeserializeOwned};
 
 use crate::{command::run, error::Error};
 
@@ -19,13 +20,6 @@ struct Interface {
 #[derive(Deserialize)]
 struct InterfaceAddress {
   broadcast: Option<String>,
-}
-
-/// What a device needs to turn this PC on while it's off.
-#[derive(Serialize)]
-pub struct WakeTarget {
-  mac: String,
-  broadcast: String,
 }
 
 /// How this PC calls itself on the network.

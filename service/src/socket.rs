@@ -1,5 +1,4 @@
 use std::{
-  net::SocketAddr,
   sync::Arc,
   time::{Duration, Instant},
 };
@@ -27,6 +26,7 @@ use crate::{
   server::Server,
   settings::Preset,
   state::{Answer, Event, Monitor, Notice, Player, PowerAction, Schedule, Sound},
+  tls::Peer,
 };
 
 const KEEP_ALIVE: Duration = Duration::from_secs(5);
@@ -55,7 +55,7 @@ pub struct ConnectQuery {
 
 pub async fn connect(
   Extension(server): Extension<Arc<Server>>,
-  ConnectInfo(peer): ConnectInfo<SocketAddr>,
+  ConnectInfo(Peer(peer)): ConnectInfo<Peer>,
   Query(query): Query<ConnectQuery>,
   headers: HeaderMap,
   upgrade: WebSocketUpgrade,

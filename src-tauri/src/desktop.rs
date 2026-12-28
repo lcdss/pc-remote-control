@@ -3,7 +3,10 @@ use std::{sync::Arc, time::Instant};
 use serde::Serialize;
 use tauri::{App, AppHandle, Manager, State};
 
-use crate::server::{self, auth::Auth, network::lan_address, PORT};
+use crate::{
+  server::{self, auth::Auth, network::lan_address, PORT},
+  tray,
+};
 
 #[derive(Serialize)]
 pub struct LocalConnection {
@@ -27,6 +30,8 @@ pub fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
     tauri::async_runtime::block_on(server::init(app_handle, auth))
       .expect("HTTP server failed to start or crashed");
   });
+
+  tray::setup(app)?;
 
   Ok(())
 }

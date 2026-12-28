@@ -23,7 +23,10 @@ actix-web = "^4.9.0"
 getrandom = "^0.4.4"
 lazy-regex = "^3.4.1"
 mpris = "^2.0.1"
+tauri = { version = "^2.3.0", features = ["tray-icon"] }
+tauri-plugin-autostart = "^2.7.0"
 tauri-plugin-shell = "^2.2.0"
+tauri-plugin-single-instance = "^2.5.5"
 tokio = "^1.43.0"
 
 [profile.dev]

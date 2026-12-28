@@ -8,7 +8,7 @@ A desktop (linux) and mobile (android) app that allow you to turn on/off, restar
 - [x] Add a simple auth solution to avoid unauthorized access
 - [x] Turn on the computer
 - [ ] Use WS/mpris events to increase
-- [ ] Autostart the app on boot
-- [ ] Start the desktop app hidden on system tray by default
+- [x] Autostart the app on boot
+- [x] Start the desktop app hidden on system tray by default
 - [ ] Improve frontend design
 - [ ] Automatically execute a system action after a track is finished

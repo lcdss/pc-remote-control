@@ -70,9 +70,12 @@ function SheetPage() {
           <Scroll class="shrink">
             <View class="gap-6 px-4 pt-6 pb-[calc(env(safe-area-inset-bottom)+16px)]">
               <View class="flex-row items-center gap-2">
-                <Text role="header" class="flex-1 text-[26px] font-bold leading-[1.2] tracking-[-0.015em] text-foreground">
-                  {content().title}
-                </Text>
+                {/* First in line, so a sheet opens on its title instead of on Close */}
+                <View focusable={isLocal} accessible role="header" accessibilityLabel={content().title} class="flex-1">
+                  <Text class="text-[26px] font-bold leading-[1.2] tracking-[-0.015em] text-foreground">
+                    {content().title}
+                  </Text>
+                </View>
                 <Key icon="close" label="Close" onPress={closeSheet} />
               </View>
               {content().body()}

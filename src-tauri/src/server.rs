@@ -1,6 +1,5 @@
 pub mod auth;
 mod command;
-mod display;
 mod error;
 mod handlers;
 mod live;
@@ -79,10 +78,7 @@ fn routes(config: &mut ServiceConfig) {
         .wrap(from_fn(require_key))
         .service(system::execute_command)
         .service(system::cancel_command)
-        .service(system::change_volume)
-        .service(system::switch_display_source)
-        .service(system::get_display_brightness)
-        .service(system::change_display_brightness),
+        .service(system::change_volume),
     )
     .service(
       web::scope("/media-players").wrap(from_fn(require_key)).service(media_player::execute_action),

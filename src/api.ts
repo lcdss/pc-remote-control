@@ -4,6 +4,7 @@ import {
   isPlaybackRateCommand,
   isPositionCommand,
   isVolumeCommand,
+  type MonitorChange,
   type PlayerCommand,
   type SystemAction,
 } from "./types";
@@ -72,20 +73,14 @@ export function cancelSystemAction({ action }: { action: SystemAction }) {
   return client().get(`system/state/${action}/cancel`).text();
 }
 
-export function switchDisplayInputSource({ source }: { source: string }) {
-  return client().post("system/display/source/switch", { json: { source } }).text();
-}
-
 export function changeGlobalVolume({ value }: { value: number }) {
   return client().post("system/volume", { json: { value } }).text();
 }
 
-export function getDisplayBrightness() {
-  return client().get("system/display/brightness").json<{ value: number }>();
-}
-
-export function changeDisplayBrightness({ value }: { value: number }) {
-  return client().post("system/display/brightness", { json: { value } }).text();
+export function changeMonitor(id: string, change: MonitorChange) {
+  return client()
+    .post(`monitors/${encodeURIComponent(id)}`, { json: change })
+    .text();
 }
 
 interface ExecuteMediaPlayerActionInput {

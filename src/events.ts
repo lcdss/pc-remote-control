@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { openEvents } from "./api";
 import type { Connection } from "./connection";
-import type { PlayerInfo, SystemSchedule } from "./types";
+import type { Monitor, PlayerInfo, SystemSchedule } from "./types";
 
 const RECONNECT_DELAY = 3_000;
 const CONNECT_TIMEOUT = 5_000;
@@ -11,16 +11,18 @@ const SILENCE_TIMEOUT = 30_000;
 type RemoteEvent =
   | { type: "players"; data: PlayerInfo[] }
   | { type: "volume"; data: number | null }
-  | { type: "schedules"; data: SystemSchedule[] };
+  | { type: "schedules"; data: SystemSchedule[] }
+  | { type: "monitors"; data: Monitor[] };
 
 export interface RemoteState {
   status: "connecting" | "connected" | "unreachable";
   players: PlayerInfo[];
   volume: number | null;
   schedules: SystemSchedule[];
+  monitors: Monitor[];
 }
 
-const INITIAL_STATE: RemoteState = { status: "connecting", players: [], volume: null, schedules: [] };
+const INITIAL_STATE: RemoteState = { status: "connecting", players: [], volume: null, schedules: [], monitors: [] };
 
 /** Follows the server's state for as long as the component is mounted. */
 export function useRemoteState({ address, key }: Connection) {

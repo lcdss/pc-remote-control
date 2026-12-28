@@ -14,13 +14,7 @@ use tauri::AppHandle;
 use tauri_plugin_shell::ShellExt;
 use tokio::task::AbortHandle;
 
-use crate::server::{
-  command::run,
-  display::{detect_monitors, read_brightness},
-  error::ApiError,
-  live::Live,
-  AppState,
-};
+use crate::server::{command::run, error::ApiError, live::Live, AppState};
 
 type ApiResult = Result<HttpResponse, ApiError>;
 
@@ -161,49 +155,6 @@ pub async fn read_volume(tauri: &AppHandle) -> Result<u8, ApiError> {
 async fn change_volume((payload, data): (Json<GlobalVolume>, Data<AppState>)) -> ApiResult {
   run(&data.tauri, "pactl", &["set-sink-volume", DEFAULT_SINK, &format!("{}%", payload.value)])
     .await?;
-
-  Ok(HttpResponse::Ok().finish())
-}
-
-#[derive(Deserialize)]
-struct SwitchDisplaySource {
-  source: String,
-}
-
-#[post("/display/source/switch")]
-async fn switch_display_source(
-  (payload, data): (Json<SwitchDisplaySource>, Data<AppState>),
-) -> ApiResult {
-  let monitors = detect_monitors(&data.tauri).await?;
-  let monitor = monitors
-    .iter()
-    .find(|monitor| monitor.name.contains("DELL"))
-    .ok_or_else(|| ApiError::NotFound("Monitor not found".into()))?;
-
-  monitor.set_feature(&data.tauri, "0x60", &payload.source).await?;
-
-  Ok(HttpResponse::Ok().finish())
-}
-
-#[derive(Deserialize, Serialize)]
-struct Brightness {
-  value: u8,
-}
-
-#[get("/display/brightness")]
-async fn get_display_brightness(data: Data<AppState>) -> ApiResult {
-  let value = read_brightness(&data.tauri).await?;
-
-  Ok(HttpResponse::Ok().json(Brightness { value }))
-}
-
-#[post("/display/brightness")]
-async fn change_display_brightness(
-  (payload, data): (Json<Brightness>, Data<AppState>),
-) -> ApiResult {
-  for monitor in detect_monitors(&data.tauri).await? {
-    monitor.set_feature(&data.tauri, "10", &payload.value.to_string()).await?;
-  }
 
   Ok(HttpResponse::Ok().finish())
 }

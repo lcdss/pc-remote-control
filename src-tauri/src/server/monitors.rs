@@ -15,7 +15,7 @@ const READ_ATTEMPTS: u8 = 3;
 /// Parallel ddcutil calls fail on the locked I2C bus.
 static DDCUTIL: Mutex<()> = Mutex::const_new(());
 
-pub async fn ddcutil(tauri: &AppHandle, args: &[&str]) -> Result<String, ApiError> {
+async fn ddcutil(tauri: &AppHandle, args: &[&str]) -> Result<String, ApiError> {
   let _guard = DDCUTIL.lock().await;
 
   run(tauri, "ddcutil", args).await

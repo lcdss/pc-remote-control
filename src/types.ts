@@ -28,16 +28,7 @@ export interface PlayerInfo {
 }
 
 export type PlayerAction =
-  | "play"
-  | "pause"
-  | "next"
-  | "previous"
-  | "quit"
-  | "volume"
-  | "fullscreen"
-  | "position"
-  | "raise"
-  | "playback-rate";
+  "play" | "pause" | "next" | "previous" | "quit" | "volume" | "fullscreen" | "position" | "raise" | "playback-rate";
 
 export type PlayerCommand =
   | {
@@ -55,6 +46,28 @@ export type PlayerCommand =
       type: "playback-rate";
       data: { rate: number };
     };
+
+export interface MonitorInput {
+  code: number;
+  name: string;
+}
+
+export interface Monitor {
+  id: string;
+  name: string;
+  brightness: number;
+  power: boolean;
+  /** Null when the monitor reports an input outside its own list. */
+  input: number | null;
+  inputs: MonitorInput[];
+}
+
+/** Anything left out stays as it is. */
+export interface MonitorChange {
+  brightness?: number;
+  input?: number;
+  power?: boolean;
+}
 
 export interface SystemSchedule {
   action: SystemAction;

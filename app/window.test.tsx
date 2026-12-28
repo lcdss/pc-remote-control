@@ -1,6 +1,6 @@
 import { beforeEach, expect, test } from "nsh/test";
-import { openOnPc, openOnPhone } from "./test-app";
-import { control, PC_ADDRESS } from "./test-pc";
+import { openOnCode, openOnPc } from "./test-app";
+import { control } from "./test-pc";
 
 beforeEach(async () => {
   await control("reset");
@@ -13,19 +13,45 @@ async function openWindow() {
   return app;
 }
 
-test("the pairing code shows in two groups and pairs a device", async () => {
+const codeOf = (app: { texts: () => string[] }) => app.texts().filter((text) => /^\d{3}$/.test(text)).join("");
+
+test("a phone's request opens its code, until the phone pairs", async () => {
   const app = await openWindow();
 
-  await app.press("label:Devices, 0 connected");
-  await app.press("Pair a device");
-  await app.waitFor("Get a new code");
-  const groups = app.texts().filter((text) => /^\d{3}$/.test(text));
-  expect(groups).toHaveLength(2);
+  const phone = await openOnCode();
+  await app.waitFor("My phone wants to connect");
+  const first = codeOf(app);
 
-  const phone = await openOnPhone({ connection: JSON.stringify({ address: PC_ADDRESS, name: "Phone" }) });
-  await phone.type("label:Pairing code", groups.join(""));
-  await phone.press("Pair");
-  await phone.waitFor("Sintel");
+  await phone.press("Ask for a new code");
+  await app.waitUntil(() => codeOf(app) !== first);
+
+  await phone.type("label:6-digit code", codeOf(app));
+  await app.waitFor("My phone connected");
+  expect(app.shows("My phone wants to connect")).toBe(false);
+});
+
+test("a phone's request doesn't replace an open sheet", async () => {
+  const app = await openWindow();
+  await app.press("label:Players");
+
+  await openOnCode();
+  await app.wait(300);
+  expect(app.shows("My phone wants to connect")).toBe(false);
+});
+
+test("the Devices sheet shows a code, and who asks for it", async () => {
+  const app = await openWindow();
+  await app.press("label:Devices, 0 connected");
+  await app.waitFor("Pair a phone");
+
+  await app.press("Show a code now");
+  await app.waitFor("Get a new code");
+  const code = codeOf(app);
+  expect(code).toHaveLength(6);
+
+  await openOnCode();
+  await app.waitFor("My phone wants to connect. Type this code on it:");
+  expect(codeOf(app)).toBe(code);
 });
 
 test("the window goes on after it disconnects every device", async () => {

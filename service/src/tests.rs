@@ -16,6 +16,7 @@ use crate::{
   Server,
   pc::Action,
   pretend::PretendPc,
+  requests::{self, Sender},
   state::{PowerAction, State, publish},
 };
 
@@ -64,7 +65,7 @@ impl TestPc {
   async fn connect(&self) -> Device {
     let mut device = self.try_connect("app", 1, &self.server.auth.key()).await.ok().unwrap();
     // The full state comes first
-    device.until("devices").await;
+    device.until("pairing").await;
     device
   }
 }
@@ -231,11 +232,22 @@ async fn only_the_pc_itself_can_pair_devices() {
   let pc = test_pc("window").await;
   let request = r#"{"id":1,"type":"startPairing"}"#;
 
-  let from_phone = crate::requests::start(&pc.server, request, false).unwrap().await;
-  let from_window = crate::requests::start(&pc.server, request, true).unwrap().await;
+  let ask = |is_window| requests::start(&pc.server, request, Sender { id: 0, is_window }).unwrap();
 
-  assert!(from_phone.error.is_some());
-  assert_eq!(from_window.value.unwrap()["code"].as_str().unwrap().len(), 6);
+  assert!(ask(false).await.error.is_some());
+  assert!(pc.server.auth.shown_code().is_none());
+  assert!(ask(true).await.error.is_none());
+  assert!(pc.server.auth.shown_code().is_some());
+}
+
+#[tokio::test]
+async fn a_renamed_device_shows_its_new_name() {
+  let pc = test_pc("rename").await;
+  let mut device = pc.connect().await;
+
+  device.send(1, "rename", json!(" Kitchen tablet ")).await;
+
+  assert_eq!(device.until("devices").await[0]["name"], "Kitchen tablet");
 }
 
 #[tokio::test]

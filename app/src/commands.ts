@@ -1,9 +1,9 @@
-import { type Connection, connection, type WakeTarget } from "./connection";
+import { type Connection, connection, deviceName, type WakeTarget } from "./connection";
 import { showError } from "./messages";
 import { ask, RequestError } from "./socket";
 import type { MonitorChange, PresetContent, SystemAction } from "./types";
 
-const PAIR_TIMEOUT = 10_000;
+const PAIR_TIMEOUT = 5_000;
 const COVER_TIMEOUT = 10_000;
 /** A monitor can be waiting behind a preset. */
 const MONITOR_TIMEOUT = 30_000;
@@ -64,23 +64,46 @@ async function request<T>(type: string) {
   }
 }
 
-export interface PairingCode {
-  code: string;
+export interface ThisPc {
+  name: string;
+  /** Null without a network. */
+  address: string | null;
 }
 
-export const readPcAddress = () => request<string | null>("address");
-export const startPairing = () => request<PairingCode>("startPairing");
+export const readThisPc = () => request<ThisPc>("thisPc");
+/** Shows a new code on this PC. */
+export const startPairing = () => run("startPairing");
 /** Disconnects every paired device. */
 export const resetAccess = () => run("resetAccess");
 
-/** Null when the PC refuses the code. Rejects when it can't be reached. */
-export async function pair(address: string, code: string) {
-  const response = await fetch(`http://${address}/pair`, {
+const TOO_MANY_ATTEMPTS = 429;
+
+function post(address: string, path: string, body: unknown) {
+  return fetch(`http://${address}${path}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ code }),
+    body: JSON.stringify(body),
     signal: AbortSignal.timeout(PAIR_TIMEOUT),
   });
+}
+
+/**
+ * Makes the PC show a code for this device. One that is already waiting stays, unless this wants a
+ * new one. Resolves with false after too many wrong codes. Rejects when the PC can't be reached.
+ */
+export async function requestCode(address: string, { wantsNew = false } = {}) {
+  const response = await post(address, "/pair/code", { name: deviceName(), wantsNew });
+
+  if (!response.ok && response.status !== TOO_MANY_ATTEMPTS) {
+    throw new Error(`No code: ${response.status}`);
+  }
+
+  return response.ok;
+}
+
+/** Null when the PC refuses the code. Rejects when it can't be reached. */
+export async function pair(address: string, code: string) {
+  const response = await post(address, "/pair", { code });
 
   return response.ok ? ((await response.json()) as { key: string; wake?: WakeTarget }) : null;
 }

@@ -17,6 +17,13 @@ pub struct LocalPc {
   pub key: String,
 }
 
+/// A PC on the local network that this device can pair with.
+#[derive(Debug, Clone, PartialEq, JsObject)]
+pub struct FoundPc {
+  pub name: String,
+  pub address: String,
+}
+
 /// Reaches the PC beyond its connection. `id` is the app's own.
 #[module]
 pub struct PcLink;
@@ -43,9 +50,13 @@ impl PcLink {
     off_thread(move || discovery::find_pc(&key, search_port(variant(&id)?))).await
   }
 
-  /// The addresses of PCs on the local network that show a pairing code.
-  pub async fn find_pairable(id: String) -> Result<Vec<String>, String> {
-    off_thread(move || discovery::find_pairable(search_port(variant(&id)?))).await
+  /// The first PC on the local network to answer, other than the known addresses.
+  pub async fn find_pairable(id: String, known: Vec<String>) -> Result<Option<FoundPc>, String> {
+    off_thread(move || {
+      let found = discovery::find_pairable(search_port(variant(&id)?), &known)?;
+      Ok(found.map(|pc| FoundPc { name: pc.name, address: pc.address }))
+    })
+    .await
   }
 
   /// Turns the PC on.

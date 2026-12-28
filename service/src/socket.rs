@@ -1,4 +1,8 @@
-use std::{net::SocketAddr, sync::Arc, time::Duration};
+use std::{
+  net::SocketAddr,
+  sync::Arc,
+  time::{Duration, Instant},
+};
 
 use axum::{
   extract::{
@@ -16,9 +20,10 @@ use tokio::{
 };
 
 use crate::{
+  auth::Pairing,
   devices::{Attempt, Device, Presence},
   error::Error,
-  requests,
+  requests::{self, Sender},
   server::Server,
   settings::Preset,
   state::{Answer, Event, Monitor, Notice, Player, PowerAction, Schedule, Sound},
@@ -61,14 +66,14 @@ pub async fn connect(
 
   let attempt = Attempt { app: query.app, number: query.attempt };
   let presence = server.devices.connect(attempt, query.device, peer.ip())?;
-  let is_window = peer.ip().is_loopback();
+  let sender = Sender { id: presence.id, is_window: peer.ip().is_loopback() };
 
   Ok(upgrade.on_upgrade(move |socket| async move {
-    let updates = Updates::new(&server);
+    let updates = Updates::new(&server, sender.is_window);
     server.pc.refresh();
     let notices = server.state.notices.subscribe();
     let endings = server.endings.subscribe();
-    Connection { server, socket, updates, notices, endings, key, is_window }.run(presence).await;
+    Connection { server, socket, updates, notices, endings, key, sender }.run(presence).await;
   }))
 }
 
@@ -81,11 +86,13 @@ struct Updates {
   presets: watch::Receiver<Vec<Preset>>,
   devices: watch::Receiver<Vec<Device>>,
   going_down: watch::Receiver<Option<PowerAction>>,
+  /// Missing for any device but the window on this PC.
+  pairing: Option<watch::Receiver<Option<Pairing>>>,
 }
 
 impl Updates {
   /// Starts with everything pending, so the device gets the full state first.
-  fn new(server: &Server) -> Self {
+  fn new(server: &Server, is_window: bool) -> Self {
     let mut updates = Self {
       players: server.state.players.subscribe(),
       sound: server.state.sound.subscribe(),
@@ -94,6 +101,7 @@ impl Updates {
       presets: server.presets.subscribe(),
       devices: server.devices.subscribe(),
       going_down: server.state.going_down.subscribe(),
+      pairing: is_window.then(|| server.auth.subscribe_pairing()),
     };
 
     updates.players.mark_changed();
@@ -103,6 +111,7 @@ impl Updates {
     updates.presets.mark_changed();
     updates.devices.mark_changed();
     updates.going_down.mark_changed();
+    updates.pairing.iter_mut().for_each(watch::Receiver::mark_changed);
     updates
   }
 
@@ -117,6 +126,7 @@ impl Updates {
       Ok(()) = self.presets.changed() => self.presets.mark_changed(),
       Ok(()) = self.devices.changed() => self.devices.mark_changed(),
       Ok(()) = self.going_down.changed() => self.going_down.mark_changed(),
+      Some(pairing) = changed(self.pairing.as_mut()) => pairing.mark_changed(),
     }
   }
 
@@ -142,6 +152,12 @@ impl Updates {
     if self.devices.has_changed().is_ok_and(|changed| changed) {
       messages.push(message(&Event::Devices(&self.devices.borrow_and_update())));
     }
+    if let Some(pairing) = &mut self.pairing
+      && pairing.has_changed().is_ok_and(|changed| changed)
+    {
+      let code = pairing.borrow_and_update().as_ref().map(|code| code.shown(Instant::now()));
+      messages.push(message(&Event::Pairing(code)));
+    }
 
     messages
   }
@@ -151,6 +167,14 @@ impl Updates {
   }
 }
 
+/// Waits until the value changes. Nothing when there is none to follow.
+async fn changed<T>(value: Option<&mut watch::Receiver<T>>) -> Option<&mut watch::Receiver<T>> {
+  let value = value?;
+  value.changed().await.ok()?;
+
+  Some(value)
+}
+
 struct Connection {
   server: Arc<Server>,
   socket: WebSocket,
@@ -158,8 +182,7 @@ struct Connection {
   notices: broadcast::Receiver<Notice>,
   endings: broadcast::Receiver<Ending>,
   key: watch::Receiver<String>,
-  /// Whether it comes from this PC.
-  is_window: bool,
+  sender: Sender,
 }
 
 impl Connection {
@@ -184,7 +207,7 @@ impl Connection {
           };
 
           if let Message::Text(text) = received {
-            answers.extend(requests::start(&self.server, &text, self.is_window));
+            answers.extend(requests::start(&self.server, &text, self.sender));
           }
 
           continue;

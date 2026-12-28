@@ -2,9 +2,8 @@ import { colorScheme, Image, type JSX, Scroll, Text, View, windowSize } from "ns
 import logoDark from "../assets/logo-dark.svg";
 import logoLight from "../assets/logo-light.svg";
 import { monitorsOn } from "./brightness";
-import { DevicesKey } from "./devices";
+import { DevicesKey, followRequests } from "./devices";
 import { AllBrightness, MonitorPanels } from "./monitors";
-import { followPcAddress, pcAddress } from "./pc-address";
 import {
   BarArtwork,
   createCurrentPlayer,
@@ -23,6 +22,7 @@ import { PendingSchedule, schedule } from "./schedule";
 import { isNarrow, isWide } from "./screen";
 import { MuteKey, SoundOutputRow, VolumeFader } from "./sound";
 import { ThemeKey } from "./theme-key";
+import { followThisPc, pcAddress, pcName } from "./this-pc";
 import type { SystemAction } from "./types";
 import { Button, Icon, Key, openSheet } from "./ui";
 
@@ -40,6 +40,8 @@ const gutter = () => byWidth("px-4", "px-6", "px-8");
 /** The window on the PC itself. */
 export function PcWindow() {
   const columnPadding = () => `pb-6 ${gutter()} ${isWide() ? "pt-6" : "pt-4"}`;
+
+  followRequests();
 
   return (
     <View class="flex-1">
@@ -78,14 +80,14 @@ export function PcWindow() {
 }
 
 function WindowHead() {
-  followPcAddress();
+  followThisPc();
 
   return (
     <View class={`flex-row items-center justify-between gap-4 py-3 ${gutter()}`}>
       <View class="shrink flex-row items-center gap-3">
         <Image src={colorScheme() === "dark" ? logoDark : logoLight} style={{ width: 36, height: 36 }} />
         <View class="shrink gap-0.5">
-          <Text class="font-bold text-foreground">This PC</Text>
+          <Text class="truncate font-bold text-foreground">{pcName()}</Text>
           <Text class={`truncate text-[13px] text-muted-foreground ${pcAddress() ? "font-mono" : ""}`}>
             {pcAddress() === null ? "No network" : pcAddress()}
           </Text>

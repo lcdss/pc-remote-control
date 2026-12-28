@@ -1,3 +1,5 @@
+use std::{fs, io};
+
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
 use crate::{command::run, error::Error};
@@ -24,6 +26,11 @@ struct InterfaceAddress {
 pub struct WakeTarget {
   mac: String,
   broadcast: String,
+}
+
+/// How this PC calls itself on the network.
+pub fn pc_name() -> io::Result<String> {
+  Ok(fs::read_to_string("/proc/sys/kernel/hostname")?.trim().into())
 }
 
 /// The address other devices on the network use to reach this PC.

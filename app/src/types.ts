@@ -78,6 +78,15 @@ export interface Device {
   connectedAt: number;
 }
 
+/** The code to type on a new device. */
+export interface PairingCode {
+  code: string;
+  /** The device that asked. Null when it was asked for on the PC. */
+  from: string | null;
+  /** In milliseconds. Zero once the code doesn't work anymore. */
+  expiresIn: number;
+}
+
 export interface Sound {
   volume: number;
   muted: boolean;

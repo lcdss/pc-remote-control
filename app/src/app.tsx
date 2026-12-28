@@ -1,5 +1,5 @@
 import { signal, Text, View } from "nsh";
-import { Connect, Pair } from "./connect";
+import { ChangeAddress, FindPc, Pair, type PickedPc } from "./connect";
 import { connection, isLocal, readLocalConnection, startService } from "./connection";
 import { PcOff } from "./pc-off";
 import { Phone } from "./phone";
@@ -33,18 +33,26 @@ function toastPlace() {
 
 function Paired() {
   const isChangingAddress = signal(false);
-  const changeAddress = () => isChangingAddress.set(true);
-  const target = () => (isChangingAddress() ? null : connection());
+  const isPaired = () => Boolean(connection()?.key);
 
-  closeSheetWhen(() => !connection()?.key);
+  closeSheetWhen(() => !isPaired());
 
   return (
-    <If when={target()} else={<Connect onDone={() => isChangingAddress.set(false)} />}>
-      {(target) => (
-        <If when={target().key} else={<Pair connection={target()} onChangeAddress={changeAddress} />}>
-          <Remote onChangeAddress={changeAddress} />
-        </If>
-      )}
+    <If when={isPaired()} else={<NewPhone />}>
+      <If when={!isChangingAddress()} else={<ChangeAddress onDone={() => isChangingAddress.set(false)} />}>
+        <Remote onChangeAddress={() => isChangingAddress.set(true)} />
+      </If>
+    </If>
+  );
+}
+
+function NewPhone() {
+  const picked = signal<PickedPc | null>(null);
+  const forget = () => picked.set(null);
+
+  return (
+    <If when={picked()} else={<FindPc onPick={picked.set} />}>
+      {(pc) => <Pair pc={pc()} onPaired={forget} onChooseAnother={forget} />}
     </If>
   );
 }

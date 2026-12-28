@@ -39,8 +39,8 @@ enum Control {
   Drop,
   /// The actions devices asked for since the last reset.
   Log,
-  /// Gives a code to pair with.
-  Pair,
+  /// Gives the code the PC shows.
+  Code,
   /// Gives the key, as if already paired.
   Key,
 }
@@ -94,6 +94,7 @@ impl Controlled {
           let _ = self.server.remove_preset(&preset.id);
         }
 
+        self.server.auth.forget_code();
         self.disconnect();
       }
       Control::Players(players) => publish(&state.players, players),
@@ -109,12 +110,7 @@ impl Controlled {
       Control::Delay(milliseconds) => self.pc.delay(Duration::from_millis(milliseconds)),
       Control::Drop => self.disconnect(),
       Control::Log => return json!(self.pc.log()),
-      Control::Pair => {
-        return match self.server.auth.start_pairing(std::time::Instant::now()) {
-          Ok(code) => json!(code),
-          Err(err) => json!({ "error": err.to_string() }),
-        };
-      }
+      Control::Code => return json!(self.server.auth.shown_code().map(|shown| shown.code)),
       Control::Key => return json!(self.server.auth.key()),
     }
 

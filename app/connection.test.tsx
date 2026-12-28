@@ -1,61 +1,73 @@
 import { beforeEach, expect, open, test } from "nsh/test";
 import { wakeRuns } from "./src/wake-pattern";
-import { openOnPc, openOnPhone } from "./test-app";
+import { openOnCode, openOnPc, openOnPhone } from "./test-app";
 import { control, PC_ADDRESS } from "./test-pc";
 
 beforeEach(async () => {
   await control("reset");
 });
 
-test("a phone connects, pairs and shows the players", async () => {
+/** Waits for the PC to get the phone's request. */
+async function shownCode() {
+  for (;;) {
+    const code = await control("code");
+
+    if (code) {
+      return String(code);
+    }
+  }
+}
+
+test("a phone finds the PC, asks for a code and pairs on its last digit", async () => {
+  const app = await openOnPhone();
+
+  await app.waitFor("192.168.77.1:18112");
+  await app.press("192.168.77.1:18112");
+  await app.waitFor("Type the code from your PC");
+  await app.type("label:6-digit code", await shownCode());
+  await app.waitFor("Sintel");
+
+  expect(JSON.parse(app.storage().connection).name).toBe("My phone");
+});
+
+test("a typed address has to answer", async () => {
   const app = await openOnPhone();
 
   await app.press("Type the address instead");
+  await app.type("label:PC address", "127.0.0.1:1");
+  await app.press("Connect");
+  await app.waitFor(
+    "Nothing answers at 127.0.0.1:1. Check the address, and that this phone is on the same network.",
+  );
+
+  await app.clear("label:PC address");
   await app.type("label:PC address", PC_ADDRESS);
   await app.press("Connect");
-  await app.waitFor("Enter the pairing code");
-  await app.type("label:Name for this device", "Phone");
-  await app.type("label:Pairing code", String(await control("pair")));
-  await app.press("Pair");
-  await app.waitFor("Sintel");
-
-  expect(JSON.parse(app.storage().connection).name).toBe("Phone");
-});
-
-test("a wrong code can be typed again", async () => {
-  const app = await openOnPhone({ connection: JSON.stringify({ address: PC_ADDRESS, name: "Phone" }) });
-  const code = String(await control("pair"));
-
-  await app.type("label:Pairing code", code === "000000" ? "000001" : "000000");
-  await app.press("Pair");
-  await app.waitFor("Wrong or expired code. Get a new one on the PC and try again.");
-
-  await app.clear("label:Pairing code");
-  await app.type("label:Pairing code", code);
-  await app.press("Pair");
+  await app.waitFor("Type the code from your PC");
+  await app.type("label:6-digit code", await shownCode());
   await app.waitFor("Sintel");
 });
 
-test("a phone finds the PC while it shows a code", async () => {
-  const app = await openOnPhone();
-  await app.wait(2_500);
-  expect(app.shows("Looking for your PC")).toBe(true);
+test("a wrong code can be typed again, or replaced", async () => {
+  const app = await openOnCode();
+  const first = await shownCode();
 
-  const code = String(await control("pair"));
-  await app.waitFor("192.168.77.1:18112");
-  await app.press("Connect to this PC");
-  await app.type("label:Name for this device", "Phone");
-  await app.type("label:Pairing code", code);
-  await app.press("Pair");
+  await app.type("label:6-digit code", first === "000000" ? "000001" : "000000");
+  await app.waitFor("Wrong or expired code. Type it again or ask for a new one.");
+
+  await app.press("Ask for a new code");
+  await app.waitFor(`New code on ${PC_ADDRESS}`);
+  expect(app.value("label:6-digit code")).toBe("");
+  await app.type("label:6-digit code", await shownCode());
   await app.waitFor("Sintel");
 });
 
-test("a rejected key leads back to pairing", async () => {
+test("a rejected key leads back to the search, and keeps the phone's name", async () => {
   const connection = { address: PC_ADDRESS, key: "old", name: "Phone" };
   const app = await openOnPhone({ connection: JSON.stringify(connection) });
 
-  await app.waitFor("Enter the pairing code");
-  expect(app.value("label:Name for this device")).toBe("Phone");
+  await app.waitFor("Connect to your PC");
+  expect(JSON.parse(app.storage().connection).name).toBe("Phone");
 });
 
 test("the window connects by itself, and again after the connection drops", async () => {

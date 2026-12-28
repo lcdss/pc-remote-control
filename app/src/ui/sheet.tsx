@@ -7,15 +7,15 @@ import { Key } from "./button";
 import { Toast } from "./toast";
 
 interface SheetContent {
-  title: string;
+  title: () => string;
   body: () => JSX.Element;
 }
 
 const sheet = signal<SheetContent | null>(null);
 
 /** Replaces the open sheet, if there is one. */
-export function openSheet(title: string, body: () => JSX.Element) {
-  sheet.set({ title, body });
+export function openSheet(title: string | (() => string), body: () => JSX.Element) {
+  sheet.set({ title: typeof title === "string" ? () => title : title, body });
 }
 
 export const isSheetOpen = () => sheet() !== null;
@@ -86,9 +86,9 @@ function SheetPage() {
               <View class={padding()}>
                 <View class="flex-row items-center gap-2">
                   {/* First in line, so a sheet opens on its title instead of on Close */}
-                  <View focusable={isLocal} accessible role="header" accessibilityLabel={content().title} class="flex-1">
+                  <View focusable={isLocal} accessible role="header" accessibilityLabel={content().title()} class="flex-1">
                     <Text class="text-[26px] font-bold leading-[1.2] tracking-[-0.015em] text-foreground">
-                      {content().title}
+                      {content().title()}
                     </Text>
                   </View>
                   <Key icon="close" label="Close" onPress={closeSheet} />

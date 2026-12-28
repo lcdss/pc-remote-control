@@ -7,7 +7,7 @@ use tokio::sync::oneshot;
 
 use crate::{
   error::Error,
-  network::lan_address,
+  network::{lan_address, pc_name},
   pc::{Action, PlayerCommand, PowerCommand},
   server::Server,
   settings::{PresetContent, SoundChange},
@@ -53,8 +53,10 @@ enum Request {
     player: String,
   },
   CancelPower,
-  /// Only for the window on the PC itself, like the ones below.
-  Address,
+  /// Changes how the PC lists the device that asks.
+  Rename(String),
+  /// Only for the window on the PC itself, like the ones below. Gives its name and address.
+  ThisPc,
   StartPairing,
   ResetAccess,
 }
@@ -81,17 +83,25 @@ impl Action {
 
 type Outcome = Result<Option<Value>, Error>;
 
+/// The device a request came from.
+#[derive(Clone, Copy)]
+pub struct Sender {
+  /// In the list of connected devices.
+  pub id: u64,
+  pub is_window: bool,
+}
+
 /// Takes its place in line right away. The answer comes later, and the work goes on even when
 /// nobody waits for it. Nothing comes back for a text without a request's id.
 pub fn start(
   server: &Arc<Server>,
   text: &str,
-  is_window: bool,
+  sender: Sender,
 ) -> Option<BoxFuture<'static, Answer>> {
   let value: Value = serde_json::from_str(text).ok()?;
   let id = value.get("id")?.as_u64()?;
   let outcome = match Request::deserialize(value) {
-    Ok(request) => request.start(server, is_window),
+    Ok(request) => request.start(server, sender),
     Err(err) => refuse(Error::BadRequest(format!("Unknown request: {err}"))),
   };
 
@@ -116,11 +126,11 @@ fn done(result: Result<(), Error>) -> BoxFuture<'static, Outcome> {
 
 impl Request {
   fn is_for_window(&self) -> bool {
-    matches!(self, Self::Address | Self::StartPairing | Self::ResetAccess)
+    matches!(self, Self::ThisPc | Self::StartPairing | Self::ResetAccess)
   }
 
-  fn start(self, server: &Arc<Server>, is_window: bool) -> BoxFuture<'static, Outcome> {
-    if self.is_for_window() && !is_window {
+  fn start(self, server: &Arc<Server>, sender: Sender) -> BoxFuture<'static, Outcome> {
+    if self.is_for_window() && !sender.is_window {
       return refuse(Error::BadRequest("Only the PC itself can do this".into()));
     }
 
@@ -143,11 +153,16 @@ impl Request {
       Self::ReplacePreset { id, content } => return done(server.replace_preset(&id, content)),
       Self::RemovePreset(id) => return done(server.remove_preset(&id)),
       Self::ApplyPreset(id) => return apply_preset(server, &id),
-      Self::Address => return async { Ok(Some(json!(lan_address().await.ok()))) }.boxed(),
+      Self::Rename(name) => return done(server.devices.rename(sender.id, &name)),
+      Self::ThisPc => {
+        return async {
+          Ok(Some(json!({ "name": pc_name()?, "address": lan_address().await.ok() })))
+        }
+        .boxed();
+      }
       Self::StartPairing => {
-        let code = server.auth.start_pairing(std::time::Instant::now());
-        return async { Ok(Some(json!({ "code": code?, "address": lan_address().await.ok() }))) }
-          .boxed();
+        let started = server.auth.start_pairing(std::time::Instant::now());
+        return done(started.map_err(Error::from));
       }
       Self::ResetAccess => {
         let reset = server.auth.reset().map(|()| Some(json!(server.auth.key())));

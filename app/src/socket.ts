@@ -1,6 +1,6 @@
 import { connect, type WebSocketConnection } from "websocket";
 import type { Connection } from "./connection";
-import type { Device, Monitor, Notice, Player, Preset, Schedule, Sound, SystemAction } from "./types";
+import type { Device, Monitor, Notice, PairingCode, Player, Preset, Schedule, Sound, SystemAction } from "./types";
 
 const CONNECT_TIMEOUT = 5_000;
 /** The service sends a line at least every 5 seconds. */
@@ -24,6 +24,8 @@ export type RemoteEvent =
   | { type: "monitors"; data: Monitor[] }
   | { type: "presets"; data: Preset[] }
   | { type: "devices"; data: Device[] }
+  /** Null once a device pairs. Only for the window on the PC. */
+  | { type: "pairing"; data: PairingCode | null }
   | { type: "notice"; data: Notice }
   /** The last thing before the connection closes. */
   | { type: "goingDown"; data: SystemAction };

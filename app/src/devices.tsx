@@ -1,21 +1,15 @@
-import { signal, Text, View } from "nsh";
+import { type JSX, Text, View } from "nsh";
 import { Button as BaseButton } from "nsh/base";
-import { type PairingCode, resetAccess, startPairing } from "./commands";
+import { resetAccess, startPairing } from "./commands";
 import { showMessage } from "./messages";
-import { pcAddress, refreshPcAddress } from "./pc-address";
-import { devices } from "./remote";
+import { devices, pairing } from "./remote";
+import { pcAddress, pcName, refreshThisPc } from "./this-pc";
 import { clockTime, createNow, secondsToTime } from "./time";
 import type { Device } from "./types";
-import { Button, closeSheet, openSheet } from "./ui";
+import { watch } from "./watch";
+import { Button, closeSheet, closeSheetWhen, isSheetOpen, openSheet } from "./ui";
 
-/** Set by the service, which answers with the code. */
-const CODE_LIFETIME = 120_000;
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-
-type Pairing = PairingCode & { expiresAt: number };
-
-/** Kept while the sheet is closed, because the code still works. */
-const pairing = signal<Pairing | null>(null);
 
 /** This window has no address, because it's on the PC itself. */
 function otherDevices() {
@@ -27,7 +21,7 @@ export function DevicesKey() {
 
   // A network can get its address after it connects
   const open = () => {
-    void refreshPcAddress();
+    void refreshThisPc();
     openSheet("Devices", () => <DevicesSheet />);
   };
 
@@ -43,25 +37,69 @@ export function DevicesKey() {
   );
 }
 
-function DevicesSheet() {
-  const pair = async () => {
-    const code = await startPairing();
+/** The code to show, while it works. */
+function createWaitingCode() {
+  const now = createNow();
 
-    if (code) {
-      pairing.set({ ...code, expiresAt: Date.now() + CODE_LIFETIME });
-    }
+  return () => {
+    const { code = "", from = null, expiresAt = 0 } = pairing() ?? {};
+    // The clock can be up to a second behind
+    const secondsLeft = Math.floor((expiresAt - now()) / 1_000);
+
+    return secondsLeft > 0 ? { code, from, secondsLeft } : null;
   };
+}
+
+type WaitingCode = NonNullable<ReturnType<ReturnType<typeof createWaitingCode>>>;
+
+/** Opens the code a phone asks for. Over an open sheet, the notification is enough. */
+export function followRequests() {
+  watch(
+    () => {
+      const { from, code } = pairing() ?? {};
+      return from ? `${code} ${from}` : null;
+    },
+    (request) => {
+      const isWaiting = (pairing()?.expiresAt ?? 0) > Date.now();
+
+      if (request && isWaiting && !isSheetOpen()) {
+        openSheet(
+          () => `${pairing()?.from ?? "A phone"} wants to connect`,
+          () => <RequestSheet />,
+        );
+      }
+    },
+  );
+}
+
+function RequestSheet() {
+  const waiting = createWaitingCode();
+
+  closeSheetWhen(() => pairing() === null);
+
+  return (
+    <Card>
+      <If when={waiting()} else={<ExpiredCode />}>
+        {(waiting) => (
+          <>
+            <Text class="text-[13px] text-muted-foreground">Type this code on it:</Text>
+            <Code waiting={waiting()} />
+          </>
+        )}
+      </If>
+    </Card>
+  );
+}
+
+function DevicesSheet() {
+  const waiting = createWaitingCode();
 
   return (
     <>
       <If when={pcAddress() !== null} else={<NoNetwork />}>
         <View class="gap-2">
-          <If when={pairing()}>{(pairing) => <PairCard pairing={pairing()} />}</If>
-          <Button
-            label={pairing() ? "Get a new code" : "Pair a device"}
-            variant={pairing() ? "plain" : "primary"}
-            onPress={pair}
-          />
+          <PairCard waiting={waiting()} />
+          <Button label={waiting() ? "Get a new code" : "Show a code now"} onPress={() => void startPairing()} />
         </View>
       </If>
       <View class="gap-3">
@@ -84,47 +122,76 @@ function DevicesSheet() {
   );
 }
 
-function NoNetwork() {
+function Card(props: { children?: JSX.Element }) {
   return (
     <View role="status" class="gap-1 rounded-(--radius) bg-background p-4">
-      <Text class="font-bold text-foreground">No network</Text>
-      <Text class="text-[13px] text-muted-foreground">
-        Connect this PC to the same network as your phone, then pair it here.
-      </Text>
+      {props.children}
     </View>
   );
 }
 
-function PairCard(props: { pairing: Pairing }) {
-  const now = createNow();
-  const secondsLeft = () => Math.max(0, Math.ceil((props.pairing.expiresAt - now()) / 1_000));
+function NoNetwork() {
+  return (
+    <Card>
+      <Text class="font-bold text-foreground">No network</Text>
+      <Text class="text-[13px] text-muted-foreground">
+        Connect this PC to the same network as your phone to pair it.
+      </Text>
+    </Card>
+  );
+}
+
+function PairCard(props: { waiting: WaitingCode | null }) {
+  const invitation = (from: string | null) =>
+    from
+      ? `${from} wants to connect. Type this code on it:`
+      : `On the phone, connect to ${pcName()} and type this code:`;
 
   return (
-    <View role="status" class="gap-1 rounded-(--radius) bg-background p-4">
-      <If when={secondsLeft() > 0} else={<ExpiredCode />}>
-        <Text class="text-[13px] text-muted-foreground">Open the app on your phone and pick</Text>
-        <Text class="font-mono text-foreground">{pcAddress()}</Text>
-        <Text class="text-[13px] text-muted-foreground">Then type this code:</Text>
-        <Code code={props.pairing.code} />
-        <Text class="text-[13px] text-muted-foreground">
-          {`Works once. Expires in ${secondsToTime(secondsLeft())}`}
-        </Text>
+    <Card>
+      <If when={props.waiting} else={<HowToPair />}>
+        {(waiting) => (
+          <>
+            <Text class="text-[13px] text-muted-foreground">{invitation(waiting().from)}</Text>
+            <Code waiting={waiting()} />
+            <Text class="text-[13px] text-muted-foreground">
+              If the phone doesn't find this PC, type <Text class="font-mono">{pcAddress()}</Text> there.
+            </Text>
+          </>
+        )}
       </If>
-    </View>
+    </Card>
+  );
+}
+
+function HowToPair() {
+  return (
+    <>
+      <Text class="font-bold text-foreground">Pair a phone</Text>
+      <Text class="text-[13px] text-muted-foreground">
+        {`Open the app on the phone and connect to ${pcName()}. The code shows up here.`}
+      </Text>
+    </>
   );
 }
 
 /** In two groups to read, but a screen reader gets the digits one by one. */
-function Code(props: { code: string }) {
+function Code(props: { waiting: WaitingCode }) {
+  const code = () => props.waiting.code;
   const digits = (text: string) => (
     <Text class="font-mono text-[36px] leading-[1.2] tracking-[0.04em] text-foreground">{text}</Text>
   );
 
   return (
-    <View accessible role="text" accessibilityLabel={props.code.split("").join(" ")} class="flex-row gap-3">
-      {digits(props.code.slice(0, 3))}
-      {digits(props.code.slice(3))}
-    </View>
+    <>
+      <View accessible role="text" accessibilityLabel={code().split("").join(" ")} class="flex-row gap-3">
+        {digits(code().slice(0, 3))}
+        {digits(code().slice(3))}
+      </View>
+      <Text class="text-[13px] text-muted-foreground">
+        {`Works once. Expires in ${secondsToTime(props.waiting.secondsLeft)}`}
+      </Text>
+    </>
   );
 }
 
@@ -132,7 +199,7 @@ function ExpiredCode() {
   return (
     <>
       <Text class="font-bold text-foreground">Code expired</Text>
-      <Text class="text-[13px] text-muted-foreground">Get a new code to pair a device.</Text>
+      <Text class="text-[13px] text-muted-foreground">Ask for a new one on the phone.</Text>
     </>
   );
 }
@@ -160,7 +227,6 @@ function DeviceRow(props: { device: Device }) {
 function ResetSheet() {
   const reset = async () => {
     if (await resetAccess()) {
-      pairing.set(null);
       closeSheet();
       showMessage("All devices disconnected");
     }
@@ -169,7 +235,7 @@ function ResetSheet() {
   return (
     <>
       <Text class="text-muted-foreground">
-        Every paired device loses access and has to pair again with a new code. This window stays connected.
+        Every paired device loses access and has to pair again. This window stays connected.
       </Text>
       <View class="gap-2">
         <Button label="Disconnect all" variant="primary" onPress={reset} />

@@ -16,7 +16,8 @@ interface Controls {
   goingDown: SystemAction;
   drop: undefined;
   log: undefined;
-  pair: undefined;
+  /** Gives the code the PC shows. */
+  code: undefined;
   key: undefined;
 }
 

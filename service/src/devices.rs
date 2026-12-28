@@ -24,6 +24,16 @@ pub struct Device {
   connected_at: u64,
 }
 
+const MAX_NAME_LENGTH: usize = 40;
+
+/// The name a device gave itself, fit to show. Nothing when it's empty.
+pub fn clean_name(name: &str) -> Option<String> {
+  let visible: String = name.chars().filter(|character| !character.is_control()).collect();
+  let name: String = visible.trim().chars().take(MAX_NAME_LENGTH).collect();
+
+  Some(name).filter(|name| !name.is_empty())
+}
+
 /// Which connection of a running app this is.
 pub struct Attempt {
   /// Random, and the same for as long as the app runs.
@@ -49,7 +59,7 @@ pub struct Devices {
 
 /// Keeps a device in the list until dropped.
 pub struct Presence {
-  id: u64,
+  pub id: u64,
   app: String,
   devices: Devices,
   /// Ends when a newer connection of the same app takes over.
@@ -95,6 +105,18 @@ impl Devices {
     });
 
     Ok(Presence { id, app, devices: self.clone(), replaced })
+  }
+
+  pub fn rename(&self, id: u64, name: &str) -> Result<(), Error> {
+    let name = clean_name(name).ok_or_else(|| Error::BadRequest("The name is empty".into()))?;
+
+    self.connected.send_modify(|connected| {
+      connected.iter_mut().filter(|device| device.id == id).for_each(|device| {
+        device.name = Some(name.clone());
+      });
+    });
+
+    Ok(())
   }
 
   /// Whether the window on this PC is connected.

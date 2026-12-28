@@ -12,6 +12,8 @@ pub enum Error {
   NotFound(String),
   /// A newer attempt of the same app already connected.
   Outdated,
+  /// Too many wrong pairing codes in a short time.
+  TooManyAttempts,
   Internal(String),
 }
 
@@ -26,6 +28,7 @@ impl Error {
       Self::Unauthorized => StatusCode::UNAUTHORIZED,
       Self::NotFound(_) => StatusCode::NOT_FOUND,
       Self::Outdated => StatusCode::CONFLICT,
+      Self::TooManyAttempts => StatusCode::TOO_MANY_REQUESTS,
       Self::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
     }
   }
@@ -36,6 +39,7 @@ impl Display for Error {
     match self {
       Self::Unauthorized => f.write_str("This device isn't paired"),
       Self::Outdated => f.write_str("A newer connection replaced this one"),
+      Self::TooManyAttempts => f.write_str("Too many wrong codes"),
       Self::BadRequest(message) | Self::NotFound(message) | Self::Internal(message) => {
         f.write_str(message)
       }

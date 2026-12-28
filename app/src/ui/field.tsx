@@ -1,4 +1,4 @@
-import { Text, View } from "nsh";
+import { type InputRef, Text, View } from "nsh";
 import { Input, type InputProps } from "nsh/base";
 import { isCompact } from "../screen";
 
@@ -12,6 +12,7 @@ interface FieldProps {
   maxLength?: number;
   look?: "text" | "mono" | "code";
   autoFocus?: boolean;
+  inputRef?: (input: InputRef) => void;
   onChange: (value: string) => void;
   onSubmit: () => void;
 }
@@ -29,6 +30,7 @@ export function Field(props: FieldProps) {
     <View class="gap-2">
       <Text class="font-semibold text-foreground">{props.label}</Text>
       <Input
+        ref={(input) => props.inputRef?.(input)}
         value={props.value}
         onChange={(event) => props.onChange(event.value)}
         onSubmit={props.onSubmit}

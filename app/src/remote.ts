@@ -4,7 +4,7 @@ import { type Connection, connection, forgetKey, isLocal, readLocalConnection } 
 import { doubtSession, type Ending, followOnce, type RemoteEvent } from "./socket";
 import { showMessage } from "./messages";
 import { POWER } from "./power";
-import type { Device, Monitor, Notice, Player, Preset, Schedule, Sound, SystemAction } from "./types";
+import type { Device, Monitor, Notice, PairingCode, Player, Preset, Schedule, Sound, SystemAction } from "./types";
 import { watch } from "./watch";
 
 const RECONNECT_DELAY = 3_000;
@@ -19,6 +19,10 @@ export const monitors = signal<Monitor[]>([]);
 export const presets = signal<Preset[]>([]);
 export const devices = signal<Device[]>([]);
 
+type Pairing = PairingCode & { expiresAt: number };
+
+export const pairing = signal<Pairing | null>(null);
+
 export const status = signal<"connecting" | "connected" | "unreachable">("connecting");
 
 /** What took the PC down, when that's known. */
@@ -31,6 +35,16 @@ let retryNow: (() => void) | null = null;
 
 function tellNotice({ action, track, reason }: Notice) {
   showMessage(`${POWER[action].label} canceled: ${track} ${NOTICE_REASON[reason]}`);
+}
+
+function receivePairing(code: PairingCode | null) {
+  const from = pairing()?.from;
+
+  if (!code && from) {
+    showMessage(`${from} connected`);
+  }
+
+  pairing.set(code && { ...code, expiresAt: Date.now() + code.expiresIn });
 }
 
 function receive(event: RemoteEvent) {
@@ -61,6 +75,9 @@ function receive(event: RemoteEvent) {
       break;
     case "devices":
       devices.set(event.data);
+      break;
+    case "pairing":
+      receivePairing(event.data);
       break;
     case "notice":
       tellNotice(event.data);
@@ -106,6 +123,8 @@ async function follow(abort: AbortSignal) {
       return;
     }
 
+    // Its end isn't a device that paired
+    pairing.set(null);
     await handleEnding(ending, target.key ?? "");
 
     if (abort.aborted) {

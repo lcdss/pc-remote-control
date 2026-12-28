@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use tokio::sync::{broadcast, watch};
 
-use crate::{devices::Device, settings::Preset};
+use crate::{auth::ShownCode, devices::Device, settings::Preset};
 
 const NOTICE_BACKLOG: usize = 8;
 
@@ -165,6 +165,8 @@ pub enum Event<'a> {
   Monitors(&'a [Monitor]),
   Presets(&'a [Preset]),
   Devices(&'a [Device]),
+  /// The code to type on a new device. Only the window on the PC itself gets it.
+  Pairing(Option<ShownCode>),
   /// The last thing a device hears before its connection closes.
   #[serde(rename = "goingDown")]
   GoingDown(PowerAction),

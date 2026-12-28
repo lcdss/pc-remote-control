@@ -25,10 +25,10 @@ use tokio::{
 
 use crate::{
   auth::Auth,
-  devices::Devices,
+  devices::{Devices, clean_name},
   error::Error,
   lanes::Lanes,
-  network::{WakeTarget, wake_target},
+  network::{WakeTarget, pc_name, wake_target},
   pc::Pc,
   requests::Lane,
   settings::{Preset, PresetContent, Settings},
@@ -80,8 +80,8 @@ impl Server {
     let discovery = UdpSocket::bind(address)?;
     let server = self.clone();
     thread::spawn(move || {
-      let is_pairing = || server.auth.is_pairing(Instant::now());
-      discovery::answer_devices(&discovery, || server.auth.key(), is_pairing);
+      let name = || pc_name().unwrap_or_else(|_| "PC".into());
+      discovery::answer_devices(&discovery, || server.auth.key(), name);
     });
 
     on_ready();
@@ -104,6 +104,7 @@ impl Server {
   fn routes(self: Arc<Self>) -> Router {
     Router::new()
       .route("/pair", post(pair))
+      .route("/pair/code", post(request_code))
       .route("/art/{player}", get(cover_art))
       .route("/socket", get(socket::connect))
       .with_state(self)
@@ -179,6 +180,27 @@ fn drop_when_unreachable(stream: &TcpStream) {
   if let Err(err) = SockRef::from(stream).set_tcp_user_timeout(Some(UNACKNOWLEDGED_TIMEOUT)) {
     eprintln!("A device that loses its network will stay listed for longer: {err}");
   }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct CodePayload {
+  /// How the device calls itself.
+  name: String,
+  /// Whether to replace a code that is already waiting.
+  wants_new: bool,
+}
+
+/// Shows a code on the PC, for a device that isn't paired yet.
+async fn request_code(
+  Extension(server): Extension<Arc<Server>>,
+  Json(payload): Json<CodePayload>,
+) -> Result<StatusCode, Error> {
+  let name =
+    clean_name(&payload.name).ok_or_else(|| Error::BadRequest("The device has no name".into()))?;
+  server.auth.request_code(name, payload.wants_new, Instant::now())?;
+
+  Ok(StatusCode::NO_CONTENT)
 }
 
 #[derive(Deserialize)]

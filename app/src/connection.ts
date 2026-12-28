@@ -1,5 +1,5 @@
 import { appInfo, platform, signal, Storage } from "nsh";
-import { PcLink } from "pc-link";
+import { type FoundPc, PcLink } from "pc-link";
 
 export interface WakeTarget {
   mac: string;
@@ -15,7 +15,11 @@ export interface Connection {
   wake?: WakeTarget;
 }
 
+/** A PC to pair with. */
+export type { FoundPc };
+
 const STORAGE_KEY = "connection";
+const DEFAULT_NAME = "My phone";
 const APP_ID = appInfo().id ?? "";
 
 /** Whether the service runs on this same PC. */
@@ -48,13 +52,16 @@ export async function readLocalConnection() {
   setConnection({ address, key, name: "This PC" });
 }
 
-/** Keeps the address and the name for the next pairing. */
+/** What the PC calls this device. */
+export const deviceName = () => connection()?.name ?? DEFAULT_NAME;
+
+/** Keeps the name for the next pairing. */
 export function pairAgain() {
   const { address, name } = connection() as Connection;
   setConnection({ address, name });
 }
 
-/** Goes back to pairing, unless the rejected key was already replaced. */
+/** Goes back to the search, unless the rejected key was already replaced. */
 export function forgetKey(rejected: string) {
   if (connection()?.key === rejected) {
     pairAgain();
@@ -70,9 +77,9 @@ export function findPc(key: string) {
   return PcLink.find(APP_ID, key);
 }
 
-/** Addresses of PCs on the local network that show a pairing code. */
-export function findPairablePcs() {
-  return PcLink.findPairable(APP_ID);
+/** The first PC on the local network to answer, other than the known addresses. */
+export function findPairablePc(known: string[]) {
+  return PcLink.findPairable(APP_ID, known);
 }
 
 export function normalizeAddress(input: string) {

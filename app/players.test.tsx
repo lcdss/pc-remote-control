@@ -12,7 +12,7 @@ test("a sheet sends its waiting step when it closes", async () => {
   await app.press("label:VLC media player volume, 50%");
   await app.press("label:Raise Volume");
   await app.press("label:Close");
-  await app.waitFor("Volume 55%");
+  await app.waitFor("label:VLC media player volume, 55%");
 
   expect(await control("log")).toEqual([{ player: { name: "vlc", command: { command: "volume", value: 55 } } }]);
 });
@@ -31,6 +31,9 @@ test("another player can be picked, and stays until it closes", async () => {
 
   await app.press("Nightcall");
   await app.waitFor("Playing, VLC media player");
+  await app.press("label:Show the player on the PC");
+  expect(await control("log")).toEqual([{ player: { name: "spotify", command: { command: "raise" } } }]);
+
   await control("players", [PAUSED]);
   await app.waitFor("No tracks");
   expect(app.shows("Other players")).toBe(false);

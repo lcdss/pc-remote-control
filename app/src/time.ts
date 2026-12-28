@@ -12,11 +12,11 @@ export function createNow() {
 }
 
 /** The player's position in seconds. The PC only reports it now and then, so time fills the gap. */
-export function createPosition(player: () => Player) {
+export function createPosition(player: () => Player | undefined) {
   const now = createNow();
 
   return () => {
-    const { status, position = 0, playbackRate = 1, length = 0 } = player();
+    const { status, position = 0, playbackRate = 1, length = 0 } = player() ?? {};
     const elapsed = Math.max(0, now() - playersReadAt()) / 1_000;
     const expected = status === "playing" ? position + elapsed * playbackRate : position;
 
@@ -29,4 +29,15 @@ export function secondsToTime(seconds: number) {
   const hours = Math.floor(seconds / 3_600);
 
   return hours > 0 ? `${hours}:${parts.join(":")}` : parts.join(":").replace(/^0/, "");
+}
+
+/** Time until the track ends at the current speed. A paused browser reports a speed of 0. */
+export function secondsLeft({ length = 0, playbackRate }: Player, position: number) {
+  return Math.max(0, Math.round((length - position) / (playbackRate || 1)));
+}
+
+export function clockTime(time: number) {
+  const date = new Date(time);
+
+  return [date.getHours(), date.getMinutes()].map((part) => String(part).padStart(2, "0")).join(":");
 }

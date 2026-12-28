@@ -1,4 +1,4 @@
-import { Text, type Tokens } from "nsh";
+import { Text, type Tokens, View } from "nsh";
 import { Button as BaseButton } from "nsh/base";
 import { Icon, type IconName } from "./icon";
 
@@ -8,24 +8,34 @@ interface ButtonProps {
   label: string;
   icon?: IconName;
   variant?: "primary" | "plain" | "quiet";
+  isDisabled?: boolean;
   onPress: () => void;
 }
 
 export function Button(props: ButtonProps) {
-  const isPrimary = () => props.variant === "primary";
+  const isPrimary = () => props.variant === "primary" && !props.isDisabled;
+  const textColor = () => {
+    if (props.isDisabled) {
+      return "text-muted-foreground";
+    }
+
+    return isPrimary() ? "text-ink" : "text-foreground";
+  };
 
   return (
     <BaseButton
       onPress={props.onPress}
+      disabled={props.isDisabled ?? false}
       class={`min-h-12 flex-row items-center justify-center gap-2 rounded-(--radius) px-4 py-2 transition-transform active:scale-[0.98] ${RING}`}
       classList={{
+        "border border-line bg-card": props.isDisabled,
         "bg-signal hover:bg-signal-hover": isPrimary(),
         "bg-key hover:bg-key-hover": (props.variant ?? "plain") === "plain",
         "hover:bg-key-hover": props.variant === "quiet",
       }}
     >
       <If when={props.icon}>{(icon) => <Icon name={icon()} color={isPrimary() ? "ink" : "foreground"} />}</If>
-      <Text class={`text-center font-semibold ${isPrimary() ? "text-ink" : "text-foreground"}`}>{props.label}</Text>
+      <Text class={`text-center font-semibold ${textColor()}`}>{props.label}</Text>
     </BaseButton>
   );
 }
@@ -38,6 +48,8 @@ interface KeyProps {
   class?: string;
   /** Next to the icon, or under it. Without it the key only has an accessible name. */
   text?: string;
+  /** On a second line. */
+  detail?: string;
   isStacked?: boolean;
   /** Marks something that is on, like mute. */
   isOn?: boolean;
@@ -75,7 +87,12 @@ export function Key(props: KeyProps) {
         {(icon) => <Icon name={icon()} size={props.size} color={props.iconColor ?? color()} />}
       </If>
       <If when={props.text}>
-        <Text class={`shrink truncate text-[13px] font-semibold text-${color()}`}>{props.text}</Text>
+        <View class="shrink">
+          <Text class={`truncate text-[13px] font-semibold text-${color()}`}>{props.text}</Text>
+          <If when={props.detail}>
+            <Text class={`text-[13px] font-semibold text-${color()}`}>{props.detail}</Text>
+          </If>
+        </View>
       </If>
     </BaseButton>
   );

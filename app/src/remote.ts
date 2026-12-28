@@ -70,16 +70,15 @@ function receive(event: RemoteEvent) {
 /** Follows the PC's state for as long as the component is mounted. */
 export function followRemote() {
   watch(
-    () => `${connection()?.address} ${connection()?.key}`,
+    // The window gets a new key while connected, and goes on
+    () => (isLocal ? connection()?.address : `${connection()?.address} ${connection()?.key}`),
     () => {
-      const target = connection();
-
-      if (!target?.key) {
+      if (!connection()?.key) {
         return;
       }
 
       const controller = new AbortController();
-      void follow(target, target.key, controller.signal);
+      void follow(controller.signal);
       cleanup(() => controller.abort());
     },
   );
@@ -96,20 +95,27 @@ export function followRemote() {
   );
 }
 
-async function follow(target: Connection, key: string, abort: AbortSignal) {
+async function follow(abort: AbortSignal) {
   status.set("connecting");
 
   while (!abort.aborted) {
+    const target = connection() as Connection;
     const ending = await followOnce(target, abort, receive);
 
     if (abort.aborted) {
       return;
     }
 
-    await handleEnding(ending, key);
+    await handleEnding(ending, target.key ?? "");
 
     if (abort.aborted) {
       return;
+    }
+
+    const hasNewKey = connection()?.key !== target.key;
+
+    if (hasNewKey) {
+      continue;
     }
 
     status.set("unreachable");

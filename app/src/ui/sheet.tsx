@@ -1,6 +1,7 @@
 import { type JSX, Scroll, signal, Text, View } from "nsh";
 import { Dialog, Sheet } from "nsh/base";
 import { isLocal } from "../connection";
+import { isShort } from "../screen";
 import { watch } from "../watch";
 import { Key } from "./button";
 import { Toast } from "./toast";
@@ -45,7 +46,7 @@ export function SheetHost() {
       onOpenChange={onOpenChange}
       animation="fade"
       backdropClass="bg-scrim"
-      class="m-auto max-h-[90%] w-[480px] rounded-2xl bg-card"
+      class={`m-auto w-[480px] rounded-2xl bg-card ${isShort() ? "max-h-[94%]" : "max-h-[90%]"}`}
     >
       <SheetPage />
     </Dialog>
@@ -68,12 +69,20 @@ export function SheetActions(props: { children?: JSX.Element }) {
 }
 
 function SheetPage() {
+  const padding = () => {
+    if (!isLocal) {
+      return "gap-6 px-4 pt-6 pb-[calc(env(safe-area-inset-bottom)+16px)]";
+    }
+
+    return isShort() ? "gap-4 px-6 pt-4 pb-6" : "gap-6 p-6";
+  };
+
   return (
     <>
       <If when={sheet()}>
         {(content) => (
           <Scroll class="shrink">
-            <View class="gap-6 px-4 pt-6 pb-[calc(env(safe-area-inset-bottom)+16px)]">
+            <View class={padding()}>
               <View class="flex-row items-center gap-2">
                 {/* First in line, so a sheet opens on its title instead of on Close */}
                 <View focusable={isLocal} accessible role="header" accessibilityLabel={content().title} class="flex-1">
@@ -88,7 +97,7 @@ function SheetPage() {
           </Scroll>
         )}
       </If>
-      <Toast isInSheet />
+      <Toast class="top-3" />
     </>
   );
 }

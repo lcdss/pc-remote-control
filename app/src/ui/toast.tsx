@@ -2,12 +2,11 @@ import { Text, View } from "nsh";
 import { message } from "../messages";
 import { Icon } from "./icon";
 
-/** Below the header of the page, or over the title of a sheet. */
-export function Toast(props: { isInSheet?: boolean }) {
-  const place = () => (props.isInSheet ? "mt-3" : "mt-[calc(env(safe-area-inset-top)+68px)]");
+/** The class places it. */
+export function Toast(props: { class: string }) {
 
   return (
-    <View class={`pointer-events-none absolute inset-x-4 top-0 items-center ${place()}`}>
+    <View class={`pointer-events-none absolute inset-x-4 items-center ${props.class}`}>
       <If when={message()}>
         {(message) => (
           <View

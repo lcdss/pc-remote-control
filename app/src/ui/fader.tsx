@@ -1,4 +1,4 @@
-import { PanResponder, signal, Text, View, type WheelEvent } from "nsh";
+import { type JSX, PanResponder, signal, Text, View, type WheelEvent } from "nsh";
 import type { HeldValue } from "../held-value";
 import { Key } from "./button";
 import { Icon, type IconName } from "./icon";
@@ -26,6 +26,11 @@ interface FaderProps {
   hasKeys?: boolean;
   /** Shows the value without the color of an active one. */
   isMuted?: boolean;
+  /** Shown instead of the label and its icon. */
+  title?: string;
+  /** At the end of the first line. */
+  extra?: JSX.Element;
+  isSlim?: boolean;
 }
 
 /** A thick slider that drags from where it is, so a stray tap changes nothing. */
@@ -36,7 +41,15 @@ export function Fader(props: FaderProps) {
   const nudge = () => props.nudge ?? 5;
   const hasKeys = () => props.hasKeys ?? true;
   const value = () => props.held.value();
+  const gap = () => {
+    if (props.isSlim) {
+      return "gap-1";
+    }
+
+    return props.title ? "gap-2" : "gap-1.5";
+  };
   const text = () => (props.format ?? percent)(value());
+  const height = () => (props.isSlim ? "h-9 min-h-9" : "h-11");
   const width = signal(0);
   const filled = () => ((value() - min()) / (max() - min())) * width();
   const thumb = () => Math.max(0, Math.min(filled(), width() - THUMB_WIDTH));
@@ -100,17 +113,22 @@ export function Fader(props: FaderProps) {
       icon={direction > 0 ? "add" : "remove"}
       label={`${direction > 0 ? "Raise" : "Lower"} ${props.label}`}
       size={24}
-      class="w-12 rounded-none"
+      class={`w-12 rounded-none ${height()}`}
       onPress={() => stepBy(direction * nudge())}
     />
   );
 
   return (
-    <View class="gap-1.5">
+    <View class={gap()}>
       <View class="flex-row items-center gap-2">
-        <If when={props.icon}>{(icon) => <Icon name={icon()} />}</If>
-        <Text class="flex-1 font-semibold text-foreground">{props.label}</Text>
+        <If when={props.icon && !props.title}>
+          <Icon name={props.icon as IconName} />
+        </If>
+        <Text class={`font-semibold text-foreground ${props.title ? "" : "flex-1"}`}>{props.title ?? props.label}</Text>
         <Text class="font-mono text-foreground">{text()}</Text>
+        <If when={props.extra}>
+          <View class="flex-1 items-end">{props.extra}</View>
+        </If>
       </View>
       <View class="flex-row gap-0.5 overflow-hidden rounded-(--radius)">
         <If when={hasKeys()}>{nudgeKey(-1)}</If>
@@ -126,7 +144,7 @@ export function Fader(props: FaderProps) {
           panActivation={{ activeOffsetX: DRAG_THRESHOLD, failOffsetY: SCROLL_THRESHOLD }}
           {...panHandlers}
           onLayout={(event) => width.set(event.bounds.size.width)}
-          class="h-11 flex-1 cursor-ew-resize bg-key focus-visible:ring-[3px] focus-visible:ring-inset focus-visible:ring-ring"
+          class={`flex-1 cursor-ew-resize bg-key focus-visible:ring-[3px] focus-visible:ring-inset focus-visible:ring-ring ${height()}`}
         >
           {/* On the view above, panActivation would leave the wheel to the page */}
           <View class="absolute inset-0" onWheel={hasKeys() ? undefined : onWheel}>

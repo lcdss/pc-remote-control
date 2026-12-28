@@ -1,7 +1,7 @@
 import { type Connection, connection, type WakeTarget } from "./connection";
 import { showError } from "./messages";
 import { ask, RequestError } from "./socket";
-import type { MonitorChange, PresetContent } from "./types";
+import type { MonitorChange, PresetContent, SystemAction } from "./types";
 
 const PAIR_TIMEOUT = 10_000;
 const COVER_TIMEOUT = 10_000;
@@ -20,10 +20,14 @@ async function run(type: string, data?: unknown, { timeout, refusal }: RunOption
     await ask(type, data, timeout);
     return true;
   } catch (error) {
-    const reason = error instanceof RequestError ? error.reason : null;
-    showError(reason ? (refusal ?? `That didn't work: ${reason}`) : "The PC didn't answer");
+    tellFailure(error, refusal);
     return false;
   }
+}
+
+function tellFailure(error: unknown, refusal?: string) {
+  const reason = error instanceof RequestError ? error.reason : null;
+  showError(reason ? (refusal ?? `That didn't work: ${reason}`) : "The PC didn't answer");
 }
 
 export type PlayerCommand =
@@ -43,6 +47,33 @@ export const applyPreset = ({ id, name }: { id: string; name: string }) =>
 export const createPreset = (content: PresetContent) => run("createPreset", content);
 export const replacePreset = (id: string, content: PresetContent) => run("replacePreset", { id, content });
 export const removePreset = (id: string) => run("removePreset", id);
+
+export const lock = () => run("lock");
+/** The delay is in minutes. */
+export const runPower = (action: SystemAction, delay: number) => run("power", { action, delay });
+export const runAfterTrack = (action: SystemAction, player: string) => run("afterTrack", { action, player });
+export const cancelPower = () => run("cancelPower");
+
+/** Like `run`, for what the PC answers with. Resolves with null when it doesn't. */
+async function request<T>(type: string) {
+  try {
+    return (await ask(type)) as T;
+  } catch (error) {
+    tellFailure(error);
+    return null;
+  }
+}
+
+export interface PairingCode {
+  code: string;
+  /** Null without a network. */
+  address: string | null;
+}
+
+export const readPcAddress = () => request<string | null>("address");
+export const startPairing = () => request<PairingCode>("startPairing");
+/** Disconnects every paired device. */
+export const resetAccess = () => run("resetAccess");
 
 /** Null when the PC refuses the code. Rejects when it can't be reached. */
 export async function pair(address: string, code: string) {

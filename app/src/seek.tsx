@@ -10,7 +10,7 @@ const SCROLL_THRESHOLD = 10;
 const THUMB = 18;
 
 /** Unlike a fader, a tap jumps to where it lands. */
-export function Seek(props: { player: Player }) {
+export function Seek(props: { player: Player; isInline?: boolean }) {
   const position = createPosition(() => props.player);
   const held = createHeldValue({
     reported: position,
@@ -63,35 +63,48 @@ export function Seek(props: { player: Player }) {
     set: held.settle,
   });
 
-  return (
+  const bar = () => (
+    <View
+      accessible
+      focusable
+      role="adjustable"
+      accessibilityLabel="Position"
+      accessibilityValue={{
+        min: 0,
+        max: length(),
+        now: at(),
+        text: `${secondsToTime(at())} of ${secondsToTime(length())}`,
+      }}
+      accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
+      onAccessibilityAction={({ actionName }) => stepBy(actionName === "increment" ? 10 : -10)}
+      {...keys}
+      panActivation={{ activeOffsetX: DRAG_THRESHOLD, failOffsetY: SCROLL_THRESHOLD }}
+      {...panHandlers}
+      onPress={jump}
+      onLayout={(event) => width.set(event.bounds.size.width)}
+      class={`justify-center rounded-[6px] focus-visible:ring-[3px] focus-visible:ring-ring ${props.isInline ? "h-8 flex-1" : "h-11"}`}
+    >
+      <View class="h-1.5 rounded-full bg-track" />
+      <View class="absolute left-0 h-1.5 rounded-full bg-foreground" style={{ width: thumb() + THUMB / 2 }} />
+      <View class="absolute rounded-full bg-foreground" style={{ left: thumb(), width: THUMB, height: THUMB }} />
+    </View>
+  );
+  const time = (seconds: () => number) => (
+    <Text class="font-mono text-[13px] text-muted-foreground">{secondsToTime(seconds())}</Text>
+  );
+
+  return props.isInline ? (
+    <View class="flex-row items-center gap-3">
+      {time(at)}
+      {bar()}
+      {time(length)}
+    </View>
+  ) : (
     <View>
-      <View
-        accessible
-        focusable
-        role="adjustable"
-        accessibilityLabel="Position"
-        accessibilityValue={{
-          min: 0,
-          max: length(),
-          now: at(),
-          text: `${secondsToTime(at())} of ${secondsToTime(length())}`,
-        }}
-        accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
-        onAccessibilityAction={({ actionName }) => stepBy(actionName === "increment" ? 10 : -10)}
-        {...keys}
-        panActivation={{ activeOffsetX: DRAG_THRESHOLD, failOffsetY: SCROLL_THRESHOLD }}
-        {...panHandlers}
-        onPress={jump}
-        onLayout={(event) => width.set(event.bounds.size.width)}
-        class="h-11 justify-center rounded-[6px] focus-visible:ring-[3px] focus-visible:ring-ring"
-      >
-        <View class="h-1.5 rounded-full bg-track" />
-        <View class="absolute left-0 h-1.5 rounded-full bg-foreground" style={{ width: thumb() + THUMB / 2 }} />
-        <View class="absolute rounded-full bg-foreground" style={{ left: thumb(), width: THUMB, height: THUMB }} />
-      </View>
+      {bar()}
       <View class="-mt-2 flex-row justify-between">
-        <Text class="font-mono text-[13px] text-muted-foreground">{secondsToTime(at())}</Text>
-        <Text class="font-mono text-[13px] text-muted-foreground">{secondsToTime(length())}</Text>
+        {time(at)}
+        {time(length)}
       </View>
     </View>
   );

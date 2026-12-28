@@ -4,6 +4,7 @@ import { connection, isLocal, readLocalConnection, startService } from "./connec
 import { PcOff, ServiceGone } from "./pc-off";
 import { Phone } from "./phone";
 import { downReason, followRemote, status } from "./remote";
+import { schedule } from "./schedule";
 import { Button, closeSheetWhen, isSheetOpen, SheetHost, Toast } from "./ui";
 
 export function App() {
@@ -14,10 +15,15 @@ export function App() {
       {isLocal ? <Local /> : <Paired />}
       <SheetHost />
       <If when={!isSheetOpen()}>
-        <Toast />
+        <Toast class={toastPlace()} />
       </If>
     </View>
   );
+}
+
+/** Below the header, and below a scheduled action to keep its Cancel readable. */
+function toastPlace() {
+  return `top-0 ${schedule() ? "mt-[calc(env(safe-area-inset-top)+148px)]" : "mt-[calc(env(safe-area-inset-top)+68px)]"}`;
 }
 
 function Paired() {

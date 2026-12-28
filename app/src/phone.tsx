@@ -1,14 +1,15 @@
-import { computed, effect, Scroll, signal, Text, View } from "nsh";
+import { effect, Scroll, signal, Text, View } from "nsh";
 import { Button as BaseButton } from "nsh/base";
 import { BackHandler } from "nsh/mobile";
 import { type Connection, connection } from "./connection";
 import { PcTab } from "./pc-tab";
-import { Artwork, OtherPlayers, PlayerKeys, PlayerSeek, PlayerText, Transport } from "./player";
-import { players, sound } from "./remote";
+import { Artwork, createCurrentPlayer, CurrentPlayer, OtherPlayers, PlayerKeys, PlayerSeek, PlayerText, Transport } from "./player";
+import { sound } from "./remote";
+import { PendingSchedule, schedule } from "./schedule";
 import { isCompact } from "./screen";
 import { MuteKey, VolumeFader } from "./sound";
-import { changeTheme, THEMES, theme } from "./theme";
-import { Button, Choices, closeSheet, Icon, type IconName, Key, openSheet } from "./ui";
+import { ThemeKey } from "./theme-key";
+import { Button, closeSheet, Icon, type IconName, openSheet } from "./ui";
 
 const TABS: Record<Tab, { label: string; icon: IconName }> = {
   media: { label: "Media", icon: "music-note" },
@@ -34,6 +35,11 @@ export function Phone(props: { onChangeAddress: () => void }) {
   return (
     <View class="w-full max-w-[560px] flex-1 self-center">
       <Header onChangeAddress={props.onChangeAddress} />
+      <If when={schedule()}>
+        <View class="px-4 pb-3">
+          <PendingSchedule />
+        </View>
+      </If>
       <Scroll class="flex-1">
         <View class="px-4 pt-1 pb-6">
           <If when={tab() === "media"} else={<PcTab />}>
@@ -64,13 +70,7 @@ function Header(props: { onChangeAddress: () => void }) {
         </View>
         <Icon name="keyboard-arrow-down" />
       </BaseButton>
-      <Key
-        icon="contrast"
-        label="Theme"
-        variant="quiet"
-        class="size-12"
-        onPress={() => openSheet("Theme", () => <ThemeSheet />)}
-      />
+      <ThemeKey />
     </View>
   );
 }
@@ -95,15 +95,6 @@ function ConnectionSheet(props: { connection: Connection; onChangeAddress: () =>
       </If>
       <Button label="Change address" onPress={changeAddress} />
     </>
-  );
-}
-
-export function ThemeSheet() {
-  return (
-    <View class="gap-2">
-      <Choices label="Theme" options={THEMES} value={theme()} onChange={changeTheme} />
-      <Text class="text-[13px] text-muted-foreground">System matches this device's light or dark setting.</Text>
-    </View>
   );
 }
 
@@ -147,53 +138,32 @@ function TabKey(props: { name: Tab }) {
   );
 }
 
-/** Starts with the player that is playing, and stays on one until it closes or another is picked. */
-function createCurrentPlayer() {
-  const picked = signal<string | null>(null);
-
-  const name = computed<string | undefined>((previous) => {
-    const isRunning = (name: string | null | undefined) => players().some((player) => player.name === name);
-
-    if (isRunning(picked())) {
-      return picked() ?? undefined;
-    }
-
-    if (isRunning(previous)) {
-      return previous;
-    }
-
-    const playing = players().find((player) => player.status === "playing");
-
-    return (playing ?? players()[0])?.name;
-  });
-
-  return { player: () => players().find((player) => player.name === name()), pick: picked.set };
-}
-
 function MediaTab() {
   const { player, pick } = createCurrentPlayer();
 
   return (
     <>
-      <If when={player()} else={<NoPlayers />}>
+      <CurrentPlayer player={player()} else={<NoPlayers />}>
         {(player) => (
           <View class={isCompact() ? "gap-2" : "gap-3"}>
             <View class="flex-row gap-3">
-              <View class={`justify-center overflow-hidden rounded-[6px] bg-card ${isCompact() ? "w-[120px]" : "flex-1"}`}>
-                <Artwork player={player()} isCompact={isCompact()} />
-              </View>
+              <If when={!isCompact() || !schedule()}>
+                <View class={`justify-center overflow-hidden rounded-[6px] bg-card ${isCompact() ? "w-[120px]" : "flex-1"}`}>
+                  <Artwork player={player()} isCompact={isCompact()} />
+                </View>
+              </If>
               <View
                 class={`gap-0.5 overflow-hidden rounded-(--radius) ${isCompact() ? "flex-1 flex-row flex-wrap" : "w-32"}`}
               >
-                <PlayerKeys player={player()} isCompact={isCompact()} />
+                <PlayerKeys player={player()} layout={isCompact() ? "grid" : "column"} />
               </View>
             </View>
             <PlayerText player={player()} isCompact={isCompact()} />
             <PlayerSeek player={player()} />
-            <Transport player={player()} isCompact={isCompact()} />
+            <Transport player={player()} size={isCompact() ? "short" : "tall"} />
           </View>
         )}
-      </If>
+      </CurrentPlayer>
       <OtherPlayers current={player()?.name} onPick={pick} />
     </>
   );

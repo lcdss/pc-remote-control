@@ -1,4 +1,4 @@
-import type { Monitor, Player, SystemAction } from "./src/types";
+import type { Monitor, Notice, Player, Schedule, SystemAction } from "./src/types";
 
 const CONTROL = "ws://127.0.0.1:18113/";
 
@@ -8,6 +8,8 @@ interface Controls {
   reset: undefined;
   players: Partial<Player>[];
   monitors: Monitor[];
+  schedules: Schedule[];
+  notice: Notice;
   refuse: boolean;
   /** In milliseconds. */
   delay: number;

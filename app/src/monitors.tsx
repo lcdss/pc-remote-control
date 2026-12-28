@@ -4,6 +4,7 @@ import { createAllBrightness, createMonitorBrightness, monitorsOn } from "./brig
 import { changeMonitor, renameInput } from "./commands";
 import { isLocal } from "./connection";
 import { monitors } from "./remote";
+import { isNarrow, isWide } from "./screen";
 import type { Monitor } from "./types";
 import { Button, Choices, closeSheet, closeSheetWhen, Fader, Field, Key, openSheet, SheetActions } from "./ui";
 
@@ -11,8 +12,10 @@ function findMonitor(id: string) {
   return monitors().find((monitor) => monitor.id === id);
 }
 
-export function AllBrightness() {
-  return <Fader label="Brightness" icon="brightness-6" held={createAllBrightness()} />;
+export function AllBrightness(props: { title?: string; hasKeys?: boolean }) {
+  const held = createAllBrightness();
+
+  return <Fader label="Brightness" icon="brightness-6" held={held} title={props.title} hasKeys={props.hasKeys} />;
 }
 
 function describeState({ power, input, inputs, brightness }: Monitor) {
@@ -96,7 +99,7 @@ function InputChoices(props: { monitor: Monitor }) {
   return (
     <Choices<number | null>
       label={`Input of ${props.monitor.name}`}
-      columns={2}
+      columns={isLocal ? "fit" : 2}
       options={options()}
       value={props.monitor.input}
       onChange={(input) => input !== null && void changeMonitor(props.monitor.id, { input })}
@@ -185,5 +188,69 @@ function InputNames(props: { id: string; onDone: () => void }) {
         <Button label="Cancel" onPress={props.onDone} />
       </SheetActions>
     </>
+  );
+}
+
+/** The PC's window has room for every monitor's controls, so nothing there opens a sheet. */
+export function MonitorPanels() {
+  return (
+    <If when={monitors().length > 0} else={<NoMonitors />}>
+      <View class="flex-row flex-wrap gap-x-8">
+        <Each of={monitors()} key={(monitor) => monitor.id}>
+          {(monitor) => <MonitorPanel monitor={monitor()} />}
+        </Each>
+      </View>
+    </If>
+  );
+}
+
+function NoMonitors() {
+  return (
+    <View class="gap-2 border-t border-line pt-4">
+      <Text role="header" class="font-semibold text-foreground">
+        No monitors to control
+      </Text>
+      <Text class="text-muted-foreground">
+        Connect a monitor with DDC/CI turned on in its own menu and it shows up here.
+      </Text>
+    </View>
+  );
+}
+
+function MonitorPanel(props: { monitor: Monitor }) {
+  const held = createMonitorBrightness(() => props.monitor);
+  const hasKnownInput = () => props.monitor.power && props.monitor.input !== null;
+  const powerLabel = () => `Turn ${props.monitor.power ? "off" : "on"}`;
+
+  return (
+    <View class={`grow gap-2 border-t border-line py-4 ${isWide() ? "basis-[360px]" : "basis-full"}`}>
+      <View class="flex-row items-center gap-2">
+        <Text role="header" class="flex-1 truncate font-semibold text-foreground">
+          {props.monitor.name}
+        </Text>
+        <If when={hasKnownInput()}>
+          <Key
+            label={`Rename the inputs of ${props.monitor.name}`}
+            text="Rename inputs"
+            variant="quiet"
+            class="px-3"
+            onPress={() => openInputNames(props.monitor, closeSheet)}
+          />
+        </If>
+        <Key
+          icon={isNarrow() ? undefined : "power-settings-new"}
+          label={`${powerLabel()} ${props.monitor.name}`}
+          text={powerLabel()}
+          class="px-3"
+          onPress={() => togglePower(props.monitor)}
+        />
+      </View>
+      <If when={props.monitor.power} else={<Text class="text-[13px] text-muted-foreground">Off</Text>}>
+        <Fader label="Brightness" icon="brightness-6" held={held} isSlim />
+      </If>
+      <If when={hasKnownInput()}>
+        <InputChoices monitor={props.monitor} />
+      </If>
+    </View>
   );
 }

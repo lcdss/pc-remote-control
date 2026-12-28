@@ -46,9 +46,11 @@ export function Presets() {
         <Key icon="add" label="New preset" text="New preset" variant="quiet" class="px-2" onPress={openNewPreset} />
       </View>
       <If when={presets().length > 0} else={<Text class="text-[13px] text-muted-foreground">No presets yet.</Text>}>
-        <Each of={presets()} key={(preset) => preset.id}>
-          {(preset) => <PresetRow preset={preset()} />}
-        </Each>
+        <View class="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-2">
+          <Each of={presets()} key={(preset) => preset.id}>
+            {(preset) => <PresetRow preset={preset()} />}
+          </Each>
+        </View>
       </If>
     </View>
   );

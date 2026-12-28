@@ -2,13 +2,13 @@ mod systemd;
 mod tray;
 mod window;
 
-use std::{env, io, net::Ipv4Addr, sync::Arc};
+use std::{env, io, net::Ipv4Addr, path::Path, sync::Arc};
 
 use link::Variant;
 use service::{Server, ThisPc, notification, state::State};
 use zbus::connection::Builder;
 
-/// Usage: pc-remote-service run|install <app id>
+/// Usage: pc-remote-service run|install <app id>, or unit <app id> <program> to print its unit
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> io::Result<()> {
   let usage = || io::Error::other("pc-remote-service run|install <app id>");
@@ -17,6 +17,10 @@ async fn main() -> io::Result<()> {
   let variant = args.next().and_then(|id| Variant::by_id(&id)).ok_or_else(usage)?;
 
   match task.as_str() {
+    "unit" => {
+      print!("{}", systemd::unit(variant, Path::new(&args.next().ok_or_else(usage)?)));
+      Ok(())
+    }
     "run" => run(variant).await,
     "install" => systemd::install(variant).await,
     _ => Err(usage()),

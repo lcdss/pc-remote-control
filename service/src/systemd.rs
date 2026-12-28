@@ -48,7 +48,8 @@ fn replace(path: &Path, write: impl FnOnce(&Path) -> io::Result<()>) -> io::Resu
   fs::rename(&temporary, path)
 }
 
-fn unit(variant: &Variant, program: &Path) -> String {
+/// Installers of system packages print it too.
+pub fn unit(variant: &Variant, program: &Path) -> String {
   format!(
     "[Unit]
 Description=PC Remote Control

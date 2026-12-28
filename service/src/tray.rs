@@ -99,7 +99,7 @@ pub async fn show(variant: &'static Variant, server: Arc<Server>) {
 
   while let Some(choice) = chosen.recv().await {
     match choice {
-      Choice::Open(token) => window::open(variant, &server, token).await,
+      Choice::Open(token) => window::open(&server, token).await,
       Choice::StartWithPc(starts) => change_start(variant, &handle, starts).await,
       Choice::Quit => {
         server.say_goodbye();

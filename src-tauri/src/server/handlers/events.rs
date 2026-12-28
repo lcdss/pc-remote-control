@@ -17,6 +17,8 @@ use crate::server::{
 };
 
 const KEEP_ALIVE: Duration = Duration::from_secs(15);
+/// WebKitGTK holds back a write that arrives about 1 ms after another, until the next one.
+const LINE_SPACING: Duration = Duration::from_millis(20);
 
 struct Client {
   key: Receiver<String>,
@@ -49,6 +51,8 @@ impl Client {
 
   /// The next line to send, or nothing once the client's key stops working.
   async fn next_line(&mut self) -> Option<Bytes> {
+    tokio::time::sleep(LINE_SPACING).await;
+
     tokio::select! {
       biased;
       _ = self.key.changed() => None,

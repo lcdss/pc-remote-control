@@ -1,4 +1,5 @@
 use tauri::{
+  include_image,
   menu::{CheckMenuItem, Menu, MenuItem},
   tray::TrayIconBuilder,
   App, AppHandle, Manager, Window, WindowEvent, Wry,
@@ -19,19 +20,16 @@ pub fn setup(app: &App) -> tauri::Result<()> {
   let quit = MenuItem::with_id(app, QUIT, "Quit", true, None::<&str>)?;
   let menu = Menu::with_items(app, &[&open, &autostart, &quit])?;
 
-  let mut tray =
-    TrayIconBuilder::new().menu(&menu).on_menu_event(move |app, event| match event.id().as_ref() {
+  TrayIconBuilder::new()
+    .icon(include_image!("icons/tray.png"))
+    .menu(&menu)
+    .on_menu_event(move |app, event| match event.id().as_ref() {
       OPEN => show_window(app),
       AUTOSTART => toggle_autostart(app, &autostart),
       QUIT => app.exit(0),
       _ => {}
-    });
-
-  if let Some(icon) = app.default_window_icon() {
-    tray = tray.icon(icon.clone());
-  }
-
-  tray.build(app)?;
+    })
+    .build(app)?;
 
   if !std::env::args().any(|arg| arg == HIDDEN_ARG) {
     show_window(app.handle());

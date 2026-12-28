@@ -51,6 +51,12 @@ pub async fn start_pairing(app: AppHandle, auth: State<'_, Arc<Auth>>) -> Result
   Ok(Pairing { code, address: lan_address(&app).await.ok() })
 }
 
+/// The address other devices use, or nothing while the PC is offline.
+#[tauri::command]
+pub async fn pc_address(app: AppHandle) -> Option<String> {
+  lan_address(&app).await.ok()
+}
+
 #[tauri::command]
 pub fn reset_access(auth: State<'_, Arc<Auth>>) -> Result<LocalConnection, String> {
   auth.reset().map_err(|err| err.to_string())?;

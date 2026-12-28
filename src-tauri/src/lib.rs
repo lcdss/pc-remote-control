@@ -20,6 +20,7 @@ pub fn run() {
     .plugin(tauri_plugin_autostart::Builder::new().arg(tray::HIDDEN_ARG).build())
     .invoke_handler(tauri::generate_handler![
       desktop::local_connection,
+      desktop::pc_address,
       desktop::start_pairing,
       desktop::reset_access,
       discovery::find_pc,

@@ -1,4 +1,6 @@
+import { setTheme as setAppTheme } from "@tauri-apps/api/app";
 import { createSignal } from "solid-js";
+import { isTauriDesktop } from "./utils";
 
 export const THEMES = { system: "System", light: "Light", dark: "Dark" };
 
@@ -21,6 +23,11 @@ function apply(theme: Theme) {
     delete document.documentElement.dataset.theme;
   } else {
     document.documentElement.dataset.theme = theme;
+  }
+
+  // The window's frame. Android has no such setting
+  if (isTauriDesktop) {
+    setAppTheme(theme === "system" ? null : theme).catch(console.error);
   }
 }
 

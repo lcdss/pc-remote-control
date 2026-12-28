@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The page's background and the dock's, from remote.css -->
+<resources>
+    <color name="status_bar">#141415</color>
+    <color name="navigation_bar">#1F1F1F</color>
+    <bool name="has_light_bars">false</bool>
+</resources>

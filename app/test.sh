@@ -8,7 +8,7 @@ control_port=18113 # also in test-pc.ts
 
 run() {
   config_dir=$(mktemp -d)
-  ../target/debug/pretend-pc "127.0.0.1:$port" "$control_port" "$config_dir" > /dev/null &
+  ../target/debug/pretend-pc "0.0.0.0:$port" "$control_port" "$config_dir" > /dev/null &
   pretend_pc=$!
   trap 'kill "$pretend_pc"; rm -r "$config_dir"' EXIT
 
@@ -25,7 +25,7 @@ run() {
 if [[ ${1:-} == --isolated ]]; then
   shift
   ip link set lo up
-  # Waking the PC sends to the whole network, which ends here
+  # Waking and finding the PC send to the whole network, which ends here
   ip route add default dev lo
   run "$@"
   exit

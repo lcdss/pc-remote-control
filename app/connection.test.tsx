@@ -10,7 +10,7 @@ beforeEach(async () => {
 test("a phone connects, pairs and shows the players", async () => {
   const app = await openOnPhone();
 
-  await app.type("label:PC address", PC_ADDRESS);
+  await app.type("label:Or type the PC's address", PC_ADDRESS);
   await app.press("Connect");
   await app.waitFor("Enter the pairing code");
   await app.type("label:Name for this device", "Phone");
@@ -30,6 +30,20 @@ test("a wrong code can be typed again", async () => {
   await app.waitFor("Wrong or expired code. Get a new one on the PC and try again.");
 
   await app.clear("label:Pairing code");
+  await app.type("label:Pairing code", code);
+  await app.press("Pair");
+  await app.waitFor("Sintel");
+});
+
+test("a phone finds the PC while it shows a code", async () => {
+  const app = await openOnPhone();
+  await app.wait(2_500);
+  expect(app.shows("Looking for your PC")).toBe(true);
+
+  const code = String(await control("pair"));
+  await app.waitFor(`PC at ${PC_ADDRESS}`);
+  await app.press(`PC at ${PC_ADDRESS}`);
+  await app.type("label:Name for this device", "Phone");
   await app.type("label:Pairing code", code);
   await app.press("Pair");
   await app.waitFor("Sintel");

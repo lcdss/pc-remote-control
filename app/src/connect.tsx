@@ -3,8 +3,9 @@ import logoDark from "../assets/logo-dark.svg";
 import logoLight from "../assets/logo-light.svg";
 import { pair } from "./commands";
 import { type Connection, connection, DEFAULT_PORT, normalizeAddress, setConnection } from "./connection";
+import { createPairablePcs } from "./pc-search";
 import { isCompact } from "./screen";
-import { Button, Field } from "./ui";
+import { Button, Field, Icon } from "./ui";
 
 const ADDRESS = /^\s*(https?:\/\/)?[\w.-]+(:\d+)?\/?\s*$/;
 const CODE = /^\d{6}$/;
@@ -38,14 +39,18 @@ export function Connect(props: { onDone: () => void }) {
   const hasError = signal(false);
   const isPaired = Boolean(connection()?.key);
 
+  const connect = (address: string) => {
+    setConnection({ ...connection(), address });
+    props.onDone();
+  };
+
   const submit = () => {
     if (!ADDRESS.test(address())) {
       hasError.set(true);
       return;
     }
 
-    setConnection({ ...connection(), address: normalizeAddress(address()) });
-    props.onDone();
+    connect(normalizeAddress(address()));
   };
 
   return (
@@ -54,18 +59,21 @@ export function Connect(props: { onDone: () => void }) {
       intro={
         isPaired
           ? "This device stays paired, so the same PC won't ask for a code again."
-          : "On the PC, open the app and choose Devices, then Pair a device. It shows the address to type here."
+          : "On the PC, open the app and choose Devices, then Pair a device. This phone finds it by itself."
       }
     >
+      <If when={!isPaired}>
+        <FoundPcs onPick={connect} />
+      </If>
       <Field
-        label="PC address"
+        label={isPaired ? "PC address" : "Or type the PC's address"}
         value={address()}
         placeholder="192.168.1.100"
         help={`Port ${DEFAULT_PORT} is used if you leave it out.`}
         error={hasError() ? "Type the address shown on the PC, like 192.168.1.100." : undefined}
         keyboard="url"
         look="mono"
-        autoFocus
+        autoFocus={isPaired}
         onChange={(text) => {
           address.set(text);
           hasError.set(false);
@@ -73,12 +81,42 @@ export function Connect(props: { onDone: () => void }) {
         onSubmit={submit}
       />
       <View class="gap-2">
-        <Button label="Connect" variant="primary" onPress={submit} />
+        <Button label="Connect" variant={isPaired ? "primary" : "plain"} onPress={submit} />
         <If when={connection()}>
           <Button label="Keep current address" variant="quiet" onPress={props.onDone} />
         </If>
       </View>
     </FormPage>
+  );
+}
+
+function FoundPcs(props: { onPick: (address: string) => void }) {
+  const found = createPairablePcs();
+
+  return (
+    <View role="status" class="gap-2">
+      <If when={found().length > 0} else={<Searching />}>
+        <Each of={found()} key={(address) => address}>
+          {(address) => (
+            <Button
+              label={`PC at ${address()}`}
+              icon="computer"
+              variant="primary"
+              onPress={() => props.onPick(address())}
+            />
+          )}
+        </Each>
+      </If>
+    </View>
+  );
+}
+
+function Searching() {
+  return (
+    <View class="min-h-12 animate-pulse flex-row items-center justify-center gap-2 rounded-(--radius) bg-key px-4">
+      <Icon name="computer" />
+      <Text class="font-semibold text-foreground">Looking for your PC</Text>
+    </View>
   );
 }
 

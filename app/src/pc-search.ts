@@ -1,8 +1,10 @@
-import { cleanup } from "nsh";
-import { connection, findPc, isLocal, setConnection } from "./connection";
+import { cleanup, signal } from "nsh";
+import { connection, findPairablePcs, findPc, isLocal, setConnection } from "./connection";
 import { showMessage } from "./messages";
 
 const SEARCH_INTERVAL = 5_000;
+/** After a search, which itself takes 2 seconds. */
+const PAIRABLE_PAUSE = 500;
 
 /** Follows the PC when the router gives it another address, for as long as the component is mounted. */
 export function searchPc() {
@@ -32,4 +34,29 @@ export function searchPc() {
   void search();
   const timer = setInterval(() => void search(), SEARCH_INTERVAL);
   cleanup(() => clearInterval(timer));
+}
+
+/** Keeps looking for PCs that show a pairing code, for as long as the component is mounted. */
+export function createPairablePcs() {
+  const found = signal<string[]>([]);
+  let isOver = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+
+  const search = async () => {
+    // Without a network it fails, and the next search can work
+    const addresses = await findPairablePcs().catch(() => []);
+
+    if (!isOver) {
+      found.set(addresses);
+      timer = setTimeout(() => void search(), PAIRABLE_PAUSE);
+    }
+  };
+
+  void search();
+  cleanup(() => {
+    isOver = true;
+    clearTimeout(timer);
+  });
+
+  return found;
 }

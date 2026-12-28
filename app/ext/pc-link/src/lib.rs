@@ -2,7 +2,7 @@
 
 use std::{fs, io, process::Command};
 
-use link::{Local, Variant, discovery, wake};
+use link::{Local, Variant, discovery, search_port, wake};
 use nsh_core::prelude::*;
 
 #[native_module("pc-link")]
@@ -40,7 +40,12 @@ impl PcLink {
 
   /// The address of the PC with this key on the local network.
   pub async fn find(id: String, key: String) -> Result<Option<String>, String> {
-    off_thread(move || discovery::find_pc(&key, variant(&id)?.port)).await
+    off_thread(move || discovery::find_pc(&key, search_port(variant(&id)?))).await
+  }
+
+  /// The addresses of PCs on the local network that show a pairing code.
+  pub async fn find_pairable(id: String) -> Result<Vec<String>, String> {
+    off_thread(move || discovery::find_pairable(search_port(variant(&id)?))).await
   }
 
   /// Turns the PC on.

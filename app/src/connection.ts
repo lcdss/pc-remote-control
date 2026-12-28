@@ -70,6 +70,11 @@ export function findPc(key: string) {
   return PcLink.find(APP_ID, key);
 }
 
+/** Addresses of PCs on the local network that show a pairing code. */
+export function findPairablePcs() {
+  return PcLink.findPairable(APP_ID);
+}
+
 export function normalizeAddress(input: string) {
   const host = input
     .trim()

@@ -89,6 +89,11 @@ impl Controlled {
     match control {
       Control::Reset => {
         self.pc.reset();
+
+        for preset in self.server.settings.presets() {
+          let _ = self.server.remove_preset(&preset.id);
+        }
+
         self.disconnect();
       }
       Control::Players(players) => publish(&state.players, players),

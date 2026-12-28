@@ -79,3 +79,50 @@ test("another sound output can be picked", async () => {
 
   expect(await control("log")).toEqual([{ sound: { output: "headphones" } }]);
 });
+
+test("a preset is made, applied, changed and deleted", async () => {
+  const app = await openPcTab();
+
+  await app.press("New preset");
+  await app.press("Save preset");
+  await app.waitFor("Give the preset a name.");
+  await app.type("label:Name", "Movie");
+  await app.press("label:Set volume");
+  await app.press("label:Raise Volume");
+  await app.scroll("label:Set volume", 400);
+  await app.press("Off >> nth=0");
+  await app.press("Save preset");
+  await app.waitFor("LG UltraFine off, DELL S2721DGF 60%, volume 45%");
+  expect(await control("log")).toEqual([]);
+
+  await app.press("Movie");
+  await app.waitFor("Movie applied");
+  expect(await control("log")).toEqual([
+    { sound: { volume: 45 } },
+    { monitor: { id: "m1", change: { power: false } } },
+    { monitor: { id: "m2", change: { brightness: 60, input: 17, power: true } } },
+  ]);
+
+  await app.press("label:Edit Movie");
+  await app.press("label:Set volume");
+  await app.press("Save preset");
+  await app.waitFor("LG UltraFine off, DELL S2721DGF 60%");
+
+  await app.press("label:Edit Movie");
+  await app.press("Delete preset");
+  await app.waitFor("Delete Movie?");
+  await app.press("Delete preset");
+  await app.waitFor("No presets yet.");
+});
+
+test("a preset that fails in part says so", async () => {
+  const app = await openPcTab();
+  await app.press("New preset");
+  await app.type("label:Name", "Work");
+  await app.press("Save preset");
+  await app.waitFor("Work saved");
+
+  await control("refuse", true);
+  await app.press("Work");
+  await app.waitFor("Some of Work didn't apply");
+});

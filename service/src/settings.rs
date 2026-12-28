@@ -51,7 +51,7 @@ impl PresetContent {
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 pub struct Preset {
-  id: String,
+  pub id: String,
   #[serde(flatten)]
   pub content: PresetContent,
 }

@@ -1,8 +1,11 @@
+mod control;
+
 use std::{
   sync::{Arc, Mutex, MutexGuard, PoisonError},
   time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
+pub use control::run as run_control;
 use futures_util::{FutureExt, future::BoxFuture};
 use tokio::time::sleep;
 

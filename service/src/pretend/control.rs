@@ -1,0 +1,121 @@
+use std::{io, net::Ipv4Addr, sync::Arc, time::Duration};
+
+use axum::{
+  Router,
+  extract::{
+    State as Extension,
+    ws::{Message, WebSocket, WebSocketUpgrade},
+  },
+  response::Response,
+  routing::get,
+};
+use serde::Deserialize;
+use serde_json::{Value, json};
+use tokio::net::TcpListener;
+
+use super::PretendPc;
+use crate::{
+  server::Server,
+  socket::Ending,
+  state::{Monitor, Notice, Player, Schedule, Sound, publish},
+};
+
+/// What a test can do to the PC. Each one is answered with its result.
+#[derive(Deserialize)]
+#[serde(tag = "type", content = "data", rename_all = "camelCase")]
+enum Control {
+  /// Goes back to the first state, and disconnects every device.
+  Reset,
+  Players(Vec<Player>),
+  Sound(Option<Sound>),
+  Monitors(Vec<Monitor>),
+  Schedules(Vec<Schedule>),
+  Notice(Notice),
+  Refuse(bool),
+  /// In milliseconds.
+  Delay(u64),
+  /// Cuts every connection without a word.
+  Drop,
+  /// The actions devices asked for since the last reset.
+  Log,
+  /// Gives a code to pair with.
+  Pair,
+  /// Gives the key, as if already paired.
+  Key,
+}
+
+#[derive(Clone)]
+struct Controlled {
+  server: Arc<Server>,
+  pc: Arc<PretendPc>,
+}
+
+/// Lets a test control the PC, only from this computer.
+pub async fn run(port: u16, server: Arc<Server>, pc: Arc<PretendPc>) -> io::Result<()> {
+  let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, port)).await?;
+  let routes = Router::new().route("/", get(connect)).with_state(Controlled { server, pc });
+
+  axum::serve(listener, routes).await
+}
+
+async fn connect(
+  Extension(controlled): Extension<Controlled>,
+  upgrade: WebSocketUpgrade,
+) -> Response {
+  upgrade.on_upgrade(|socket| controlled.listen(socket))
+}
+
+impl Controlled {
+  async fn listen(self, mut socket: WebSocket) {
+    while let Some(Ok(message)) = socket.recv().await {
+      let Message::Text(text) = message else {
+        continue;
+      };
+      let result = match serde_json::from_str(&text) {
+        Ok(control) => self.apply(control),
+        Err(err) => json!({ "error": err.to_string() }),
+      };
+
+      if socket.send(Message::text(result.to_string())).await.is_err() {
+        return;
+      }
+    }
+  }
+
+  fn apply(&self, control: Control) -> Value {
+    let state = &self.server.state;
+
+    match control {
+      Control::Reset => {
+        self.pc.reset();
+        self.disconnect();
+      }
+      Control::Players(players) => publish(&state.players, players),
+      Control::Sound(sound) => publish(&state.sound, sound),
+      Control::Monitors(monitors) => publish(&state.monitors, monitors),
+      Control::Schedules(schedules) => publish(&state.schedules, schedules),
+      Control::Notice(notice) => {
+        // Fails when nobody is connected
+        let _ = state.notices.send(notice);
+      }
+      Control::Refuse(refuses) => self.pc.refuse(refuses),
+      Control::Delay(milliseconds) => self.pc.delay(Duration::from_millis(milliseconds)),
+      Control::Drop => self.disconnect(),
+      Control::Log => return json!(self.pc.log()),
+      Control::Pair => {
+        return match self.server.auth.start_pairing(std::time::Instant::now()) {
+          Ok(code) => json!(code),
+          Err(err) => json!({ "error": err.to_string() }),
+        };
+      }
+      Control::Key => return json!(self.server.auth.key()),
+    }
+
+    Value::Null
+  }
+
+  fn disconnect(&self) {
+    // Fails when nobody is connected
+    let _ = self.server.endings.send(Ending::Dropped);
+  }
+}

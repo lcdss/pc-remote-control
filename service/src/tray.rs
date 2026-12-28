@@ -10,7 +10,7 @@ use tokio::{sync::mpsc, time::sleep};
 
 use crate::{systemd, window};
 
-/// 64x64 pixels, drawn from src-tauri/icons/source/tray.svg.
+/// 64x64 pixels, ARGB, drawn from assets/tray.svg.
 const ICON: &[u8] = include_bytes!("../assets/tray.argb");
 const ICON_SIZE: i32 = 64;
 /// For the last messages to leave.

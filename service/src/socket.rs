@@ -115,7 +115,7 @@ impl Updates {
     }
   }
 
-  fn take(&mut self) -> Vec<Message> {
+  fn take(&mut self, server: &Server) -> Vec<Message> {
     let mut messages = Vec::new();
 
     if self.players.has_changed().is_ok_and(|changed| changed) {
@@ -128,7 +128,8 @@ impl Updates {
       messages.push(message(&Event::Schedules(&self.schedules.borrow_and_update())));
     }
     if self.monitors.has_changed().is_ok_and(|changed| changed) {
-      messages.push(message(&Event::Monitors(&self.monitors.borrow_and_update())));
+      let monitors = server.named_monitors(&self.monitors.borrow_and_update());
+      messages.push(message(&Event::Monitors(&monitors)));
     }
     if self.presets.has_changed().is_ok_and(|changed| changed) {
       messages.push(message(&Event::Presets(&self.presets.borrow_and_update())));
@@ -183,7 +184,7 @@ impl Connection {
       };
 
       // An answer never overtakes the state it's about
-      let messages = self.updates.take().into_iter().chain(last);
+      let messages = self.updates.take(&self.server).into_iter().chain(last);
 
       for message in messages {
         if self.socket.send(message).await.is_err() {

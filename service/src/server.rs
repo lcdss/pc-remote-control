@@ -33,7 +33,7 @@ use crate::{
   requests::Lane,
   settings::{Preset, PresetContent, Settings},
   socket::{self, Ending},
-  state::State,
+  state::{Monitor, State},
 };
 
 /// How long a device that lost its network still counts as connected.
@@ -138,29 +138,37 @@ impl Server {
     self.presets.send_replace(self.settings.presets());
   }
 
-  pub(crate) async fn rename_input(
-    &self,
-    monitor: &str,
-    code: u8,
-    name: &str,
-  ) -> Result<(), Error> {
-    let own_name = self.pc.input_name(monitor.into(), code).await?;
+  /// The names given here replace the monitors' own, and an empty one brings its own back.
+  pub(crate) fn rename_input(&self, monitor: &str, code: u8, name: &str) -> Result<(), Error> {
+    let is_known = self
+      .state
+      .monitors
+      .borrow()
+      .iter()
+      .any(|shown| shown.id == monitor && shown.inputs.iter().any(|input| input.code == code));
+
+    if !is_known {
+      return Err(Error::NotFound("Input not found".into()));
+    }
+
     self.settings.rename_input(monitor, code, name)?;
-    let name = self.settings.input_name(monitor, code).unwrap_or(own_name);
-
-    self.state.monitors.send_modify(|monitors| {
-      let renamed = monitors
-        .iter_mut()
-        .filter(|shown| shown.id == monitor)
-        .flat_map(|shown| &mut shown.inputs)
-        .find(|input| input.code == code);
-
-      if let Some(input) = renamed {
-        input.name = name;
-      }
-    });
+    // The names are only added on the way to a device
+    self.state.monitors.send_modify(|_| {});
 
     Ok(())
+  }
+
+  pub(crate) fn named_monitors(&self, monitors: &[Monitor]) -> Vec<Monitor> {
+    let mut monitors = monitors.to_vec();
+
+    for monitor in &mut monitors {
+      for input in &mut monitor.inputs {
+        let given = self.settings.input_name(&monitor.id, input.code);
+        input.name = given.unwrap_or_else(|| input.name.clone());
+      }
+    }
+
+    monitors
   }
 }
 

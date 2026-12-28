@@ -18,9 +18,6 @@ pub trait Pc: Send + Sync {
 
   /// The current artwork of a player, by its unique name.
   fn cover_art(&self, player: String) -> BoxFuture<'_, Result<Image, Error>>;
-
-  /// The monitor's own name for an input.
-  fn input_name(&self, monitor: String, code: u8) -> BoxFuture<'_, Result<String, Error>>;
 }
 
 pub struct Image {

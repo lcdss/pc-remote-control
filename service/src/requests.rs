@@ -137,12 +137,7 @@ impl Request {
       }
       Self::CancelPower => Action::Power(PowerCommand::Cancel),
       Self::RenameInput { monitor, code, name } => {
-        let server = server.clone();
-        return async move {
-          server.rename_input(&monitor, code, name.trim()).await?;
-          Ok(None)
-        }
-        .boxed();
+        return done(server.rename_input(&monitor, code, name.trim()));
       }
       Self::CreatePreset(content) => return done(server.create_preset(content)),
       Self::ReplacePreset { id, content } => return done(server.replace_preset(&id, content)),

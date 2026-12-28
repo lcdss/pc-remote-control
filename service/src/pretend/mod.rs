@@ -171,15 +171,6 @@ impl Pc for PretendPc {
     }
     .boxed()
   }
-
-  fn input_name(&self, _monitor: String, code: u8) -> BoxFuture<'_, Result<String, Error>> {
-    async move {
-      let input = inputs().into_iter().find(|input| input.code == code);
-
-      input.map(|input| input.name).ok_or_else(|| Error::NotFound("Input not found".into()))
-    }
-    .boxed()
-  }
 }
 
 fn players() -> Vec<Player> {

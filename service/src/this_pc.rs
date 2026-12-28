@@ -110,8 +110,4 @@ impl Pc for ThisPc {
   fn cover_art(&self, player: String) -> BoxFuture<'_, Result<Image, Error>> {
     async move { self.players.cover_art(&player).await }.boxed()
   }
-
-  fn input_name(&self, _monitor: String, _code: u8) -> BoxFuture<'_, Result<String, Error>> {
-    async { Err(Error::NotFound("Monitor not found".into())) }.boxed()
-  }
 }

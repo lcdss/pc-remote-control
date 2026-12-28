@@ -3,6 +3,7 @@ name = "service"
 description = "Lets paired devices control this PC"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 publish.workspace = true
 
 [[bin]]

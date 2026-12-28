@@ -20,6 +20,7 @@ use super::{
     system::{read_schedules, read_volume, SystemSchedule},
   },
   monitors::{Monitor, MonitorChange, Monitors},
+  settings::Settings,
 };
 
 const RESYNC_INTERVAL: Duration = Duration::from_secs(5);
@@ -55,13 +56,15 @@ pub struct Live {
   pub schedules: watch::Sender<Vec<SystemSchedule>>,
   pub monitors: watch::Sender<Vec<Monitor>>,
   displays: Monitors,
+  settings: Settings,
   monitor_changes: AtomicU64,
 }
 
 impl Live {
-  pub fn start(tauri: AppHandle) -> Arc<Self> {
+  pub fn start(tauri: AppHandle, settings: Settings) -> Arc<Self> {
     let live = Arc::new(Self {
       displays: Monitors::new(tauri.clone()),
+      settings,
       tauri,
       players: watch::Sender::default(),
       volume: watch::Sender::default(),
@@ -98,23 +101,46 @@ impl Live {
     let result = self.displays.apply(id, change).await;
     self.monitor_changes.fetch_add(1, Ordering::Relaxed);
     result?;
+    self.update_monitor(id, |monitor| monitor.update(change));
 
-    self.monitors.send_if_modified(|monitors| {
-      let Some(monitor) = monitors.iter_mut().find(|monitor| monitor.id() == id) else {
-        return false;
-      };
-      let before = monitor.clone();
-      monitor.update(change);
-      *monitor != before
+    Ok(())
+  }
+
+  /// An empty name goes back to the monitor's own name for the input.
+  pub async fn rename_input(&self, id: &str, code: u8, name: &str) -> Result<(), ApiError> {
+    let default_name = self.displays.default_input_name(id, code).await?;
+    self.settings.rename_input(id, code, name)?;
+    self.monitor_changes.fetch_add(1, Ordering::Relaxed);
+
+    let name = self.settings.input_name(id, code).unwrap_or(default_name);
+    self.update_monitor(id, |monitor| {
+      monitor.rename_inputs(|input| (input == code).then(|| name.clone()));
     });
 
     Ok(())
   }
 
+  fn update_monitor(&self, id: &str, update: impl FnOnce(&mut Monitor)) {
+    self.monitors.send_if_modified(|monitors| {
+      let Some(monitor) = monitors.iter_mut().find(|monitor| monitor.id() == id) else {
+        return false;
+      };
+      let before = monitor.clone();
+      update(monitor);
+      *monitor != before
+    });
+  }
+
   async fn refresh_monitors(&self) {
     let changes = self.monitor_changes.load(Ordering::Relaxed);
     let last_known = self.monitors.borrow().clone();
-    let monitors = self.displays.read_all(&last_known).await;
+    let monitors = self.displays.read_all(&last_known).await.map(|mut monitors| {
+      for monitor in &mut monitors {
+        let id = monitor.id().to_owned();
+        monitor.rename_inputs(|code| self.settings.input_name(&id, code));
+      }
+      monitors
+    });
     let is_outdated = self.monitor_changes.load(Ordering::Relaxed) != changes;
 
     if !is_outdated {

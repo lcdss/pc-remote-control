@@ -5,6 +5,7 @@ mod handlers;
 mod live;
 mod monitors;
 pub mod network;
+pub mod settings;
 
 use std::{io::Result, sync::Arc};
 
@@ -20,6 +21,7 @@ use tauri::AppHandle;
 use auth::{require_key, Auth};
 use handlers::{media_player, system};
 use live::Live;
+use settings::Settings;
 
 struct AppState {
   tauri: AppHandle,
@@ -27,8 +29,8 @@ struct AppState {
 
 pub const PORT: u16 = 1111;
 
-pub async fn init(tauri: AppHandle, auth: Arc<Auth>) -> Result<()> {
-  let live = web::Data::from(Live::start(tauri.clone()));
+pub async fn init(tauri: AppHandle, auth: Arc<Auth>, settings: Settings) -> Result<()> {
+  let live = web::Data::from(Live::start(tauri.clone(), settings));
   let app_data = web::Data::new(AppState { tauri });
   let auth = web::Data::from(auth);
 
@@ -62,7 +64,7 @@ fn cors() -> Cors {
       .iter()
       .any(|origin| value == origin)
     })
-    .allowed_methods(["GET", "POST"])
+    .allowed_methods(["GET", "POST", "PUT"])
     .allowed_headers([header::ACCEPT, header::AUTHORIZATION, header::CONTENT_TYPE])
     .max_age(3600)
 }
@@ -72,7 +74,12 @@ fn routes(config: &mut ServiceConfig) {
     .route("/", web::get().to(HttpResponse::Ok))
     .service(handlers::pairing::pair)
     .service(web::scope("/events").wrap(from_fn(require_key)).service(handlers::events::events))
-    .service(web::scope("/monitors").wrap(from_fn(require_key)).service(handlers::monitors::change))
+    .service(
+      web::scope("/monitors")
+        .wrap(from_fn(require_key))
+        .service(handlers::monitors::change)
+        .service(handlers::monitors::rename_input),
+    )
     .service(
       web::scope("/system")
         .wrap(from_fn(require_key))

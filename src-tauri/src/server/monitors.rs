@@ -44,6 +44,15 @@ impl Monitor {
     &self.id
   }
 
+  /// Replaces input names, keeping the ones that have no replacement.
+  pub fn rename_inputs(&mut self, name: impl Fn(u8) -> Option<String>) {
+    for input in &mut self.inputs {
+      if let Some(name) = name(input.code) {
+        input.name = name;
+      }
+    }
+  }
+
   /// Reflects a change the monitor already accepted.
   pub fn update(&mut self, change: &MonitorChange) {
     self.brightness = change.brightness.unwrap_or(self.brightness);
@@ -147,6 +156,17 @@ impl Monitors {
     let known = self.find(id).await?;
 
     self.write(&known, change).await
+  }
+
+  /// The monitor's own name for an input.
+  pub async fn default_input_name(&self, id: &str, code: u8) -> Result<String, ApiError> {
+    let inputs = self.find(id).await?.inputs;
+
+    inputs
+      .into_iter()
+      .find(|input| input.code == code)
+      .map(|input| input.name)
+      .ok_or_else(|| ApiError::NotFound("Input not found".into()))
   }
 
   async fn find(&self, id: &str) -> Result<Known, ApiError> {

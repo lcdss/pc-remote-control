@@ -47,6 +47,12 @@ impl From<tauri_plugin_shell::Error> for ApiError {
   }
 }
 
+impl From<std::io::Error> for ApiError {
+  fn from(error: std::io::Error) -> Self {
+    Self::Internal(error.to_string())
+  }
+}
+
 impl From<DBusError> for ApiError {
   fn from(error: DBusError) -> Self {
     Self::Internal(error.to_string())

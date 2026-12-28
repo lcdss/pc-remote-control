@@ -83,6 +83,12 @@ export function changeMonitor(id: string, change: MonitorChange) {
     .text();
 }
 
+export function renameInput(id: string, code: number, name: string) {
+  return client()
+    .put(`monitors/${encodeURIComponent(id)}/inputs/${code}`, { json: { name } })
+    .text();
+}
+
 interface ExecuteMediaPlayerActionInput {
   command: PlayerCommand;
   id: string;

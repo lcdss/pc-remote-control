@@ -4,7 +4,7 @@ use serde::Serialize;
 use tauri::{App, AppHandle, Manager, State};
 
 use crate::{
-  server::{self, auth::Auth, network::lan_address, PORT},
+  server::{self, auth::Auth, network::lan_address, settings::Settings, PORT},
   tray,
 };
 
@@ -21,13 +21,15 @@ pub struct Pairing {
 }
 
 pub fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
-  let auth = Arc::new(Auth::load(app.path().app_config_dir()?.join("key"))?);
+  let config_dir = app.path().app_config_dir()?;
+  let auth = Arc::new(Auth::load(config_dir.join("key"))?);
+  let settings = Settings::load(config_dir.join("settings.json"))?;
   let app_handle = app.handle().clone();
 
   app.manage(auth.clone());
 
-  std::thread::spawn(|| {
-    tauri::async_runtime::block_on(server::init(app_handle, auth))
+  std::thread::spawn(move || {
+    tauri::async_runtime::block_on(server::init(app_handle, auth, settings))
       .expect("HTTP server failed to start or crashed");
   });
 

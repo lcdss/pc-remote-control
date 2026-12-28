@@ -1,0 +1,85 @@
+import { type JSX, Scroll, signal, Text, View } from "nsh";
+import { Dialog, Sheet } from "nsh/base";
+import { isLocal } from "../connection";
+import { watch } from "../watch";
+import { Key } from "./button";
+import { Toast } from "./toast";
+
+interface SheetContent {
+  title: string;
+  body: () => JSX.Element;
+}
+
+const sheet = signal<SheetContent | null>(null);
+
+/** Replaces the open sheet, if there is one. */
+export function openSheet(title: string, body: () => JSX.Element) {
+  sheet.set({ title, body });
+}
+
+export function closeSheet() {
+  sheet.set(null);
+}
+
+/** Closes the sheet when what it's about disappears, so it can't act on something else. */
+export function closeSheetWhen(isGone: () => boolean) {
+  watch(isGone, (gone) => {
+    if (gone) {
+      closeSheet();
+    }
+  });
+}
+
+export function SheetHost() {
+  const onOpenChange = ({ open }: { open: boolean }) => {
+    if (!open) {
+      closeSheet();
+    }
+  };
+  const isOpen = () => sheet() !== null;
+
+  return isLocal ? (
+    <Dialog
+      open={isOpen()}
+      onOpenChange={onOpenChange}
+      animation="fade"
+      backdropClass="bg-scrim"
+      class="m-auto max-h-[90%] w-[480px] rounded-2xl bg-card"
+    >
+      <SheetPage />
+    </Dialog>
+  ) : (
+    <Sheet
+      open={isOpen()}
+      onOpenChange={onOpenChange}
+      closeOnSwipe
+      backdropClass="bg-scrim"
+      popupClass="max-h-[90%] rounded-t-2xl bg-card pb-[env(keyboard-inset-height)]"
+    >
+      <SheetPage />
+    </Sheet>
+  );
+}
+
+function SheetPage() {
+  return (
+    <>
+      <If when={sheet()}>
+        {(content) => (
+          <Scroll class="shrink">
+            <View class="gap-4 p-4 pb-[calc(env(safe-area-inset-bottom)+16px)]">
+              <View class="flex-row items-center gap-2">
+                <Text role="header" class="flex-1 text-[26px] font-bold text-foreground">
+                  {content().title}
+                </Text>
+                <Key icon="close" label="Close" onPress={closeSheet} />
+              </View>
+              {content().body()}
+            </View>
+          </Scroll>
+        )}
+      </If>
+      <Toast />
+    </>
+  );
+}

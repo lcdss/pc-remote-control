@@ -1,0 +1,38 @@
+{
+  "name": "PC Remote Next",
+  "id": "dev.lcss.pcremotecontrol.next",
+  "version": "0.1.0",
+  "build": 1,
+  "nsh": "0.11.1",
+  "singleInstance": true,
+  "icon": {
+    "linux": "assets/app-icon/desktop.svg",
+    "android": {
+      "foreground": "assets/app-icon/foreground.svg",
+      "background": "assets/app-icon/background.svg",
+      "monochrome": "assets/app-icon/monochrome.svg"
+    }
+  },
+  "theme": "theme.json",
+  "window": {
+    "title": "PC Remote Control",
+    "defaultSize": {
+      "width": 960,
+      "height": 720
+    },
+    "minSize": {
+      "width": 600,
+      "height": 500
+    }
+  },
+  "android": {
+    "targetSdk": 36,
+    "usesCleartextTraffic": true,
+    "allowBackup": false
+  },
+  "dependencies": {
+    "pc-link": {
+      "path": "ext/pc-link"
+    }
+  }
+}

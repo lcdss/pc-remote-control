@@ -1,0 +1,45 @@
+{
+  "name": "PC Remote Control",
+  "cssVars": {
+    "theme": {
+      "font-sans": "Hanken Grotesk, sans-serif",
+      "font-mono": "Commit Mono, monospace",
+      "radius": "12px",
+      "signal": "#fb3b64",
+      "signal-hover": "#ff5f80",
+      "blush": "#fecdd3",
+      "ink": "#141415",
+      "field-line": "#7d787a"
+    },
+    "light": {
+      "background": "#f5f3f4",
+      "foreground": "#141415",
+      "card": "#ffffff",
+      "key": "#e6e2e4",
+      "key-hover": "#d9d4d6",
+      "line": "#d6d1d3",
+      "muted-foreground": "#5a5658",
+      "disabled": "#767173",
+      "placeholder": "#706b6d",
+      "ring": "#be123c",
+      "error": "#b0102f",
+      "selected-line": "#be123c",
+      "scrim": "rgba(20, 20, 21, 0.48)"
+    },
+    "dark": {
+      "background": "#141415",
+      "foreground": "#f5f3f4",
+      "card": "#1f1f1f",
+      "key": "#2b2b2c",
+      "key-hover": "#38383a",
+      "line": "#434345",
+      "muted-foreground": "#b0acae",
+      "disabled": "#858183",
+      "placeholder": "#918c8e",
+      "ring": "#fb3b64",
+      "error": "#ffa3b3",
+      "selected-line": "rgba(0, 0, 0, 0)",
+      "scrim": "rgba(0, 0, 0, 0.64)"
+    }
+  }
+}

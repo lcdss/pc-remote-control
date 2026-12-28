@@ -1,0 +1,145 @@
+import { colorScheme, Image, type JSX, Scroll, signal, Text, View } from "nsh";
+import logoDark from "../assets/logo-dark.svg";
+import logoLight from "../assets/logo-light.svg";
+import { pair } from "./commands";
+import { type Connection, connection, DEFAULT_PORT, normalizeAddress, setConnection } from "./connection";
+import { Button, Field } from "./ui";
+
+const ADDRESS = /^\s*(https?:\/\/)?[\w.-]+(:\d+)?\/?\s*$/;
+const CODE = /^\d{6}$/;
+
+function FormPage(props: { title: string; intro: string; children?: JSX.Element }) {
+  return (
+    <Scroll class="flex-1">
+      <View class="w-full max-w-[480px] gap-8 self-center p-6 pb-[calc(env(keyboard-inset-height)+24px)]">
+        <View class="flex-row items-center gap-3">
+          <Image src={colorScheme() === "dark" ? logoDark : logoLight} style={{ width: 44, height: 44 }} />
+          <Text class="text-xl font-semibold text-foreground">PC Remote Control</Text>
+        </View>
+        <View class="gap-2">
+          <Text role="header" class="text-[26px] font-bold text-foreground">
+            {props.title}
+          </Text>
+          <Text class="text-muted-foreground">{props.intro}</Text>
+        </View>
+        {props.children}
+      </View>
+    </Scroll>
+  );
+}
+
+export function Connect(props: { onDone: () => void }) {
+  const address = signal(connection()?.address ?? "");
+  const hasError = signal(false);
+  const isPaired = Boolean(connection()?.key);
+
+  const submit = () => {
+    if (!ADDRESS.test(address())) {
+      hasError.set(true);
+      return;
+    }
+
+    setConnection({ ...connection(), address: normalizeAddress(address()) });
+    props.onDone();
+  };
+
+  return (
+    <FormPage
+      title={isPaired ? "Change the PC's address" : "Connect to your PC"}
+      intro={
+        isPaired
+          ? "This device stays paired, so the same PC won't ask for a code again."
+          : "On the PC, open the app and choose Devices, then Pair a device. It shows the address to type here."
+      }
+    >
+      <Field
+        label="PC address"
+        value={address()}
+        placeholder="192.168.1.100"
+        help={`Port ${DEFAULT_PORT} is used if you leave it out.`}
+        error={hasError() ? "Type the address shown on the PC, like 192.168.1.100." : undefined}
+        keyboard="url"
+        isMono
+        autoFocus
+        onChange={(text) => {
+          address.set(text);
+          hasError.set(false);
+        }}
+        onSubmit={submit}
+      />
+      <View class="gap-2">
+        <Button label="Connect" variant="primary" onPress={submit} />
+        <If when={connection()}>
+          <Button label="Keep current address" variant="quiet" onPress={props.onDone} />
+        </If>
+      </View>
+    </FormPage>
+  );
+}
+
+export function Pair(props: { connection: Connection; onChangeAddress: () => void }) {
+  const name = signal(props.connection.name ?? "");
+  const code = signal("");
+  const nameError = signal("");
+  const codeError = signal("");
+
+  const submit = async () => {
+    const { address } = props.connection;
+    const deviceName = name().trim();
+    const isCode = CODE.test(code());
+
+    nameError.set(deviceName ? "" : "Give this device a name.");
+    codeError.set(isCode ? "" : "The code has 6 digits.");
+
+    if (!deviceName || !isCode) {
+      return;
+    }
+
+    try {
+      const paired = await pair(address, code());
+
+      if (paired) {
+        setConnection({ address, key: paired.key, wake: paired.wake, name: deviceName });
+      } else {
+        codeError.set("Wrong or expired code. Get a new one on the PC and try again.");
+      }
+    } catch (error) {
+      console.error(error);
+      codeError.set(
+        `Can't reach the PC at ${address}. Check the address, and that this device is on the same network.`,
+      );
+    }
+  };
+
+  return (
+    <FormPage
+      title="Enter the pairing code"
+      intro={`Type the 6 digits shown on the PC at ${props.connection.address}.`}
+    >
+      <Field
+        label="Name for this device"
+        value={name()}
+        placeholder="My phone"
+        help="The PC shows it in its list of connected devices."
+        error={nameError()}
+        maxLength={40}
+        onChange={name.set}
+        onSubmit={submit}
+      />
+      <Field
+        label="Pairing code"
+        value={code()}
+        error={codeError()}
+        keyboard="number-pad"
+        maxLength={6}
+        isMono
+        onChange={code.set}
+        onSubmit={submit}
+      />
+      <View class="gap-2">
+        <Button label="Pair" variant="primary" onPress={submit} />
+        <Button label="Change address" variant="quiet" onPress={props.onChangeAddress} />
+      </View>
+    </FormPage>
+  );
+}

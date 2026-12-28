@@ -1,4 +1,5 @@
 use std::{
+  collections::BTreeMap,
   sync::{LazyLock, Mutex, MutexGuard, PoisonError},
   time::Duration,
 };
@@ -145,23 +146,146 @@ pub async fn read_schedules(tauri: &AppHandle) -> Result<Vec<SystemSchedule>, Ap
 
 const DEFAULT_SINK: &str = "@DEFAULT_SINK@";
 
-#[derive(Deserialize)]
-struct GlobalVolume {
-  value: u8,
+#[derive(Debug, PartialEq, Serialize)]
+pub struct Sound {
+  volume: u8,
+  muted: bool,
+  /// The name of the output in use.
+  output: String,
+  outputs: Vec<SoundOutput>,
 }
 
-pub async fn read_volume(tauri: &AppHandle) -> Result<u8, ApiError> {
-  let text = run(tauri, "pactl", &["get-sink-volume", DEFAULT_SINK]).await?;
+#[derive(Debug, PartialEq, Serialize)]
+struct SoundOutput {
+  name: String,
+  description: String,
+}
 
-  regex_captures!(r#"(\d+)%"#, &text)
-    .and_then(|(_, value)| value.parse().ok())
+/// An output as pactl lists it.
+#[derive(Deserialize)]
+struct Sink {
+  name: String,
+  description: String,
+  mute: bool,
+  /// By channel.
+  volume: BTreeMap<String, ChannelVolume>,
+  ports: Vec<Port>,
+  active_port: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct ChannelVolume {
+  value_percent: String,
+}
+
+#[derive(Deserialize)]
+struct Port {
+  name: String,
+  availability: String,
+}
+
+impl Sink {
+  fn is_unplugged(&self) -> bool {
+    let active = self.ports.iter().find(|port| Some(&port.name) == self.active_port.as_ref());
+
+    active.is_some_and(|port| port.availability == "not available")
+  }
+
+  fn volume(&self) -> Option<u8> {
+    let percent = |channel: &ChannelVolume| channel.value_percent.strip_suffix('%')?.parse().ok();
+
+    self.volume.values().filter_map(percent).max()
+  }
+}
+
+pub async fn read_sound(tauri: &AppHandle) -> Result<Sound, ApiError> {
+  let output = run(tauri, "pactl", &["get-default-sink"]).await?;
+  let sinks = run(tauri, "pactl", &["--format=json", "list", "sinks"]).await?;
+
+  parse_sound(&sinks, output.trim())
     .ok_or_else(|| ApiError::Internal("Unexpected pactl output".into()))
 }
 
+fn parse_sound(sinks: &str, output: &str) -> Option<Sound> {
+  let sinks: Vec<Sink> = serde_json::from_str(sinks).ok()?;
+  let current = sinks.iter().find(|sink| sink.name == output)?;
+  let (volume, muted) = (current.volume()?, current.mute);
+  let outputs = sinks
+    .into_iter()
+    .filter(|sink| sink.name == output || !sink.is_unplugged())
+    .map(|sink| SoundOutput { name: sink.name, description: sink.description })
+    .collect();
+
+  Some(Sound { volume, muted, output: output.into(), outputs })
+}
+
+#[derive(Deserialize)]
+struct VolumePayload {
+  value: u8,
+}
+
 #[post("/volume")]
-async fn change_volume((payload, data): (Json<GlobalVolume>, Data<AppState>)) -> ApiResult {
+async fn change_volume((payload, data): (Json<VolumePayload>, Data<AppState>)) -> ApiResult {
   run(&data.tauri, "pactl", &["set-sink-volume", DEFAULT_SINK, &format!("{}%", payload.value)])
     .await?;
 
   Ok(HttpResponse::Ok().finish())
+}
+
+#[derive(Deserialize)]
+struct MutePayload {
+  muted: bool,
+}
+
+#[post("/mute")]
+async fn mute((payload, data): (Json<MutePayload>, Data<AppState>)) -> ApiResult {
+  let muted = if payload.muted { "1" } else { "0" };
+  run(&data.tauri, "pactl", &["set-sink-mute", DEFAULT_SINK, muted]).await?;
+
+  Ok(HttpResponse::Ok().finish())
+}
+
+#[derive(Deserialize)]
+struct OutputPayload {
+  name: String,
+}
+
+#[post("/output")]
+async fn change_output((payload, data): (Json<OutputPayload>, Data<AppState>)) -> ApiResult {
+  run(&data.tauri, "pactl", &["set-default-sink", "--", &payload.name]).await?;
+
+  Ok(HttpResponse::Ok().finish())
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  #[test]
+  fn reads_the_current_output_and_hides_unplugged_ones() {
+    let sink = |name: &str, volume: u8, availability: &str| {
+      format!(
+        r#"{{"index":1,"name":"{name}","description":"The {name}","mute":true,
+        "volume":{{"front-left":{{"value":1,"value_percent":"{volume}%"}}}},
+        "ports":[{{"name":"out","availability":"{availability}"}}],"active_port":"out"}}"#
+      )
+    };
+    let sinks = format!(
+      "[{},{},{}]",
+      sink("tv", 10, "not available"),
+      sink("monitor", 66, "available"),
+      sink("headset", 20, "availability unknown"),
+    );
+    let output = |name: &str| SoundOutput { name: name.into(), description: format!("The {name}") };
+
+    assert_eq!(
+      parse_sound(&sinks, "monitor"),
+      Some(Sound {
+        volume: 66,
+        muted: true,
+        output: "monitor".into(),
+        outputs: vec![output("monitor"), output("headset")],
+      })
+    );
+  }
 }

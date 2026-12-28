@@ -5,12 +5,12 @@ import { useRemoteState } from "../events";
 import { Access } from "./access";
 import { Connect } from "./connect";
 import { Devices } from "./devices";
-import { GlobalVolume } from "./global-volume";
 import { MediaPlayers } from "./media-players";
 import { Monitors } from "./monitors";
 import { Pair } from "./pair";
 import { Presets } from "./presets";
 import { Schedule } from "./schedule";
+import { SoundControl } from "./sound-control";
 import { Button } from "./ui";
 import { Unreachable } from "./unreachable";
 
@@ -36,7 +36,7 @@ interface RemoteProps {
 }
 
 function Remote({ connection, onChangeAddress }: RemoteProps) {
-  const { status, players, volume, schedules, monitors, presets, devices } = useRemoteState(connection);
+  const { status, players, sound, schedules, monitors, presets, devices } = useRemoteState(connection);
 
   if (status === "connecting") {
     return <div className="p-2 text-white">Waiting for server...</div>;
@@ -54,7 +54,7 @@ function Remote({ connection, onChangeAddress }: RemoteProps) {
         <div className="grid p-2">
           <Button onClick={lockPc}>Lock</Button>
         </div>
-        {volume !== null && <GlobalVolume value={volume} />}
+        {sound && <SoundControl sound={sound} />}
       </div>
       {monitors.length > 0 && (
         <>

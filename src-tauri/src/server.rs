@@ -121,7 +121,9 @@ fn routes(config: &mut ServiceConfig) {
         .service(system::execute_command)
         .service(system::cancel_command)
         .service(system::lock)
-        .service(system::change_volume),
+        .service(system::change_volume)
+        .service(system::mute)
+        .service(system::change_output),
     )
     .service(
       web::scope("/media-players").wrap(from_fn(require_key)).service(media_player::execute_action),

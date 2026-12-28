@@ -18,7 +18,7 @@ use super::{
   error::ApiError,
   handlers::{
     media_player::{read_players, Player},
-    system::{read_schedules, read_volume, SystemSchedule},
+    system::{read_schedules, read_sound, Sound, SystemSchedule},
   },
   monitors::{Monitor, MonitorChange, Monitors},
   settings::{Preset, PresetContent, Settings},
@@ -44,7 +44,7 @@ const PLAYER_SIGNALS: [&str; 3] = [
 #[serde(tag = "type", content = "data", rename_all = "lowercase")]
 pub enum Event<'a> {
   Players(&'a [Player]),
-  Volume(Option<u8>),
+  Sound(Option<&'a Sound>),
   Schedules(&'a [SystemSchedule]),
   Monitors(&'a [Monitor]),
   Presets(&'a [Preset]),
@@ -55,7 +55,7 @@ pub enum Event<'a> {
 pub struct Live {
   tauri: AppHandle,
   pub players: watch::Sender<Vec<Player>>,
-  pub volume: watch::Sender<Option<u8>>,
+  pub sound: watch::Sender<Option<Sound>>,
   pub schedules: watch::Sender<Vec<SystemSchedule>>,
   pub monitors: watch::Sender<Vec<Monitor>>,
   pub presets: watch::Sender<Vec<Preset>>,
@@ -71,7 +71,7 @@ impl Live {
       displays: Monitors::new(tauri.clone()),
       tauri,
       players: watch::Sender::default(),
-      volume: watch::Sender::default(),
+      sound: watch::Sender::default(),
       schedules: watch::Sender::default(),
       monitors: watch::Sender::default(),
       presets: watch::Sender::new(settings.presets()),
@@ -82,7 +82,7 @@ impl Live {
 
     let players = live.clone();
     thread::spawn(move || players.watch_players());
-    tokio::spawn(live.clone().watch_volume());
+    tokio::spawn(live.clone().watch_sound());
     tokio::spawn(live.clone().resync_schedules());
     tokio::spawn(live.clone().resync_monitors());
 
@@ -97,7 +97,7 @@ impl Live {
     let live = self.clone();
     let players = tokio::task::spawn_blocking(move || live.refresh_players());
 
-    let _ = tokio::join!(players, self.refresh_volume(), self.refresh_schedules());
+    let _ = tokio::join!(players, self.refresh_sound(), self.refresh_schedules());
   }
 
   pub async fn refresh_schedules(&self) {
@@ -198,8 +198,8 @@ impl Live {
     }
   }
 
-  async fn refresh_volume(&self) {
-    publish(&self.volume, read_volume(&self.tauri).await.map(Some));
+  async fn refresh_sound(&self) {
+    publish(&self.sound, read_sound(&self.tauri).await.map(Some));
   }
 
   fn refresh_players(&self) {
@@ -239,17 +239,17 @@ impl Live {
     }
   }
 
-  async fn watch_volume(self: Arc<Self>) {
+  async fn watch_sound(self: Arc<Self>) {
     loop {
-      if let Err(err) = self.listen_to_volume().await {
-        eprintln!("Lost the volume events: {err}");
+      if let Err(err) = self.listen_to_sound().await {
+        eprintln!("Lost the sound events: {err}");
       }
 
       tokio::time::sleep(RETRY_DELAY).await;
     }
   }
 
-  async fn listen_to_volume(&self) -> Result<(), ApiError> {
+  async fn listen_to_sound(&self) -> Result<(), ApiError> {
     let command = self.tauri.shell().command("pactl").arg("subscribe").env("LC_ALL", "C");
     let (mut events, _child) = command.spawn()?;
 
@@ -259,10 +259,10 @@ impl Live {
       };
       let line = String::from_utf8_lossy(&line);
       // "on server" is the default sink changing
-      let changes_volume = line.contains("on sink #") || line.contains("on server");
+      let changes_sound = line.contains("on sink #") || line.contains("on server");
 
-      if changes_volume && self.has_clients() {
-        self.refresh_volume().await;
+      if changes_sound && self.has_clients() {
+        self.refresh_sound().await;
       }
     }
 

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { openEvents } from "./api";
 import type { Connection } from "./connection";
-import type { Device, Monitor, PlayerInfo, Preset, SystemSchedule } from "./types";
+import type { Device, Monitor, PlayerInfo, Preset, Sound, SystemSchedule } from "./types";
 
 const RECONNECT_DELAY = 3_000;
 const CONNECT_TIMEOUT = 5_000;
@@ -10,7 +10,7 @@ const SILENCE_TIMEOUT = 30_000;
 
 type RemoteEvent =
   | { type: "players"; data: PlayerInfo[] }
-  | { type: "volume"; data: number | null }
+  | { type: "sound"; data: Sound | null }
   | { type: "schedules"; data: SystemSchedule[] }
   | { type: "monitors"; data: Monitor[] }
   | { type: "presets"; data: Preset[] }
@@ -19,7 +19,7 @@ type RemoteEvent =
 export interface RemoteState {
   status: "connecting" | "connected" | "unreachable";
   players: PlayerInfo[];
-  volume: number | null;
+  sound: Sound | null;
   schedules: SystemSchedule[];
   monitors: Monitor[];
   presets: Preset[];
@@ -29,7 +29,7 @@ export interface RemoteState {
 const INITIAL_STATE: RemoteState = {
   status: "connecting",
   players: [],
-  volume: null,
+  sound: null,
   schedules: [],
   monitors: [],
   presets: [],

@@ -87,6 +87,14 @@ export interface Device {
   connectedAt: number;
 }
 
+export interface Sound {
+  volume: number;
+  muted: boolean;
+  /** The name of the output in use. */
+  output: string;
+  outputs: { name: string; description: string }[];
+}
+
 export interface SystemSchedule {
   action: SystemAction;
   date?: string;

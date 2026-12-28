@@ -87,6 +87,14 @@ export function changeGlobalVolume({ value }: { value: number }) {
   return client().post("system/volume", { json: { value } }).text();
 }
 
+export function mute(muted: boolean) {
+  return client().post("system/mute", { json: { muted } }).text();
+}
+
+export function changeSoundOutput(name: string) {
+  return client().post("system/output", { json: { name } }).text();
+}
+
 export function changeMonitor(id: string, change: MonitorChange) {
   return client()
     .post(`monitors/${encodeURIComponent(id)}`, { json: change })

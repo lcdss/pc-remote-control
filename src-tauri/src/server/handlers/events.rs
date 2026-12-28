@@ -12,7 +12,10 @@ use tokio::sync::watch::Receiver;
 use crate::server::{
   auth::Auth,
   devices::{Device, Presence},
-  handlers::{media_player::Player, system::SystemSchedule},
+  handlers::{
+    media_player::Player,
+    system::{Sound, SystemSchedule},
+  },
   live::{Event, Live},
   monitors::Monitor,
   settings::Preset,
@@ -32,7 +35,7 @@ struct Client {
   _presence: Presence,
   key: Receiver<String>,
   players: Receiver<Vec<Player>>,
-  volume: Receiver<Option<u8>>,
+  sound: Receiver<Option<Sound>>,
   schedules: Receiver<Vec<SystemSchedule>>,
   monitors: Receiver<Vec<Monitor>>,
   presets: Receiver<Vec<Preset>>,
@@ -46,7 +49,7 @@ impl Client {
       _presence: live.devices.connect(name, address),
       key: auth.subscribe(),
       players: live.players.subscribe(),
-      volume: live.volume.subscribe(),
+      sound: live.sound.subscribe(),
       schedules: live.schedules.subscribe(),
       monitors: live.monitors.subscribe(),
       presets: live.presets.subscribe(),
@@ -54,7 +57,7 @@ impl Client {
     };
 
     client.players.mark_changed();
-    client.volume.mark_changed();
+    client.sound.mark_changed();
     client.schedules.mark_changed();
     client.monitors.mark_changed();
     client.presets.mark_changed();
@@ -70,7 +73,9 @@ impl Client {
       biased;
       _ = self.key.changed() => None,
       Ok(()) = self.players.changed() => line(&Event::Players(&self.players.borrow_and_update())),
-      Ok(()) = self.volume.changed() => line(&Event::Volume(*self.volume.borrow_and_update())),
+      Ok(()) = self.sound.changed() => {
+        line(&Event::Sound(self.sound.borrow_and_update().as_ref()))
+      }
       Ok(()) = self.schedules.changed() => {
         line(&Event::Schedules(&self.schedules.borrow_and_update()))
       }

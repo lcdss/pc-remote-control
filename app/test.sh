@@ -34,9 +34,12 @@ if [[ ${1:-} == --isolated ]]; then
 fi
 
 isolated() {
-  unshare --map-root-user --net "$PWD/test.sh" --isolated "$@"
+  # sccache and downloads would wait forever without a network
+  RUSTC_WRAPPER='' CARGO_NET_OFFLINE=true unshare --map-root-user --net "$PWD/test.sh" --isolated "$@"
 }
 
+[[ -d .nsh/rust ]] || nsh check
+cargo fetch --quiet --manifest-path .nsh/rust/Cargo.toml
 cargo build --quiet --manifest-path ../Cargo.toml --package service --features pretend
 
 if (($#)); then

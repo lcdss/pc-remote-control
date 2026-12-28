@@ -1,4 +1,5 @@
-import { beforeEach, expect, test } from "nsh/test";
+import { beforeEach, expect, open, test } from "nsh/test";
+import { wakeRuns } from "./src/wake-pattern";
 import { openOnPc, openOnPhone } from "./test-app";
 import { control, PC_ADDRESS } from "./test-pc";
 
@@ -35,4 +36,35 @@ test("the window connects by itself, and again after the connection drops", asyn
   await control("drop");
   await app.waitFor("The service isn't answering");
   await app.waitFor("Sintel");
+});
+
+test("the wake pattern draws the bits of the address", () => {
+  expect(wakeRuns("80:00:00:00:01:C3")).toEqual([
+    { start: 0, length: 1 },
+    { start: 39, length: 3 },
+    { start: 46, length: 2 },
+  ]);
+});
+
+test("turning the PC on can be tried again once it takes too long", async () => {
+  const connection = {
+    address: "127.0.0.1:1",
+    key: "key",
+    wake: { mac: "02:00:00:00:00:01", broadcast: "127.0.0.1" },
+  };
+  const app = await open("./App.tsx", {
+    platform: "android",
+    network: "live",
+    storage: { connection: JSON.stringify(connection) },
+    clock: {},
+  });
+  await app.waitFor("Can't reach the PC");
+
+  await app.press("Turn on");
+  await app.waitFor("Waiting for the PC");
+  expect(app.shows("Turn on")).toBe(false);
+
+  await app.clock?.fastForward(60_000);
+  await app.waitFor("Still waiting for the PC");
+  expect(app.shows("Try again")).toBe(true);
 });

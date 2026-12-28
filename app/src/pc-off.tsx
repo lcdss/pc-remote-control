@@ -5,6 +5,7 @@ import { searchPc } from "./pc-search";
 import { POWER } from "./power";
 import type { SystemAction } from "./types";
 import { Button, Icon } from "./ui";
+import { WakePattern } from "./wake-pattern";
 import { watch } from "./watch";
 
 /** A PC usually starts within a minute. */
@@ -12,13 +13,6 @@ const SLOW_AFTER = 60_000;
 
 type Wake = "idle" | "waiting" | "slow" | "failed";
 type Texts = [title: string, text: string];
-
-const WAKE_LABEL: Record<Wake, string> = {
-  idle: "Turn on",
-  waiting: "Starting",
-  slow: "Try again",
-  failed: "Try again",
-};
 
 const WAKE_TEXT: Record<Exclude<Wake, "idle">, Texts> = {
   waiting: ["Waiting for the PC", "Signal sent. Once the PC starts, log in to continue."],
@@ -36,6 +30,7 @@ export function PcOff(props: PcOffProps) {
   const state = signal<Wake>("idle");
   const target = () => connection()?.wake;
   const isWaiting = () => state() === "waiting";
+  const canTurnOn = () => Boolean(target()) && !isRebooting() && !isWaiting();
   /** A rebooting PC starts by itself, so there is nothing to press. */
   const isRebooting = () => props.reason === "reboot" && state() === "idle";
 
@@ -80,18 +75,20 @@ export function PcOff(props: PcOffProps) {
             </View>
           </View>
         </If>
-        <If when={target() && !isRebooting()}>
+        <If when={isWaiting() ? target() : undefined}>
+          {(target) => (
+            <View class="-mx-5 self-stretch">
+              <WakePattern mac={target().mac} />
+            </View>
+          )}
+        </If>
+        <If when={canTurnOn()}>
           <BaseButton
             onPress={turnOn}
-            disabled={isWaiting()}
-            class={`size-48 items-center justify-center gap-2 rounded-full transition-transform active:scale-[0.97] focus-visible:ring-[3px] focus-visible:ring-ring ${isWaiting() ? "bg-key" : "bg-signal hover:bg-signal-hover"}`}
+            class="size-48 items-center justify-center gap-2 rounded-full bg-signal transition-transform hover:bg-signal-hover active:scale-[0.97] focus-visible:ring-[3px] focus-visible:ring-ring"
           >
-            <View class={isWaiting() ? "animate-pulse" : ""}>
-              <Icon name="power-settings-new" size={64} color={isWaiting() ? "foreground" : "ink"} />
-            </View>
-            <Text class={`text-lg font-semibold ${isWaiting() ? "text-foreground" : "text-ink"}`}>
-              {WAKE_LABEL[state()]}
-            </Text>
+            <Icon name="power-settings-new" size={64} color="ink" />
+            <Text class="text-lg font-semibold text-ink">{state() === "idle" ? "Turn on" : "Try again"}</Text>
           </BaseButton>
         </If>
         <View role="status" class="max-w-[320px] gap-2">

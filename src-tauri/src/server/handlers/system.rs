@@ -281,7 +281,7 @@ struct OutputPayload {
 
 #[post("/output")]
 async fn change_output((payload, data): (Json<OutputPayload>, Data<AppState>)) -> ApiResult {
-  run(&data.tauri, "pactl", &["set-default-sink", "--", &payload.name]).await?;
+  run(&data.tauri, "pactl", &["set-default-sink", &payload.name]).await?;
 
   Ok(HttpResponse::Ok().finish())
 }

@@ -23,7 +23,7 @@ export function MuteKey(props: { sound: Sound }) {
 
 interface VolumeFaderProps {
   sound: Sound;
-  title?: Element;
+  title?: string;
   extra?: Element;
   hasKeys?: boolean;
 }

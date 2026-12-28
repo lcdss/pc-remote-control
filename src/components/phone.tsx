@@ -1,4 +1,4 @@
-import { createSignal, For, type Element, Show } from "solid-js";
+import { createSignal, For, Show } from "solid-js";
 import type { Connection } from "../connection";
 import { remote } from "../events";
 import type { IconName } from "../icons";
@@ -30,7 +30,6 @@ const [tab, setTab] = createSignal<Tab>("media");
 interface PhoneProps {
   connection: Connection;
   onChangeAddress: () => void;
-  extra?: Element;
 }
 
 export function Phone(props: PhoneProps) {
@@ -79,7 +78,6 @@ export function Phone(props: PhoneProps) {
           </span>
           <Icon name="keyboard-arrow-down" />
         </button>
-        {props.extra}
         <ThemeKey />
       </header>
       <main class="app-main">

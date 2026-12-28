@@ -17,8 +17,8 @@ interface FaderProps {
   /** How much the keys at the ends change. */
   nudge?: number;
   format?: (value: number) => string;
-  /** Replaces the label. */
-  title?: Element;
+  /** A heading that replaces the label. */
+  title?: string;
   /** Follows the value. */
   extra?: Element;
   /** Without keys, the mouse wheel makes the small changes. */
@@ -121,7 +121,7 @@ export function Fader(props: FaderProps) {
             </span>
           }
         >
-          {(title) => title()}
+          <h2 class="section-title">{props.title}</h2>
         </Show>
         <output>{text()}</output>
         {props.extra}

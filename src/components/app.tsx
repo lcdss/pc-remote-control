@@ -3,18 +3,18 @@ import { type Connection, connection, isLocal } from "../connection";
 import { followRemote, status } from "../events";
 import { sentDown } from "../power";
 import { Connect } from "./connect";
-import { DevicesKey } from "./devices";
 import { Pair } from "./pair";
 import { PcOff } from "./pc-off";
 import { Phone } from "./phone";
 import { SheetHost } from "./ui";
+import { Window } from "./window";
 
 export function App() {
   const [isChangingAddress, setChangingAddress] = createSignal(false);
   const changeAddress = () => setChangingAddress(true);
 
   return (
-    <div data-shell="phone">
+    <div data-shell={isLocal ? "window" : "phone"}>
       <Show
         when={!isChangingAddress() && connection()}
         fallback={<Connect connection={connection()} onDone={() => setChangingAddress(false)} />}
@@ -39,23 +39,15 @@ function Remote(props: { connection: Connection; onChangeAddress: () => void }) 
     return current.name === "unreachable" ? current.reason : null;
   };
   const isDown = () => sentDown() !== null || status().name === "unreachable";
+  const reason = () => sentDown()?.action ?? lostTo();
 
   return (
-    <Switch
-      fallback={
-        <Phone
-          connection={props.connection}
-          onChangeAddress={props.onChangeAddress}
-          extra={<Show when={isLocal}>{<DevicesKey />}</Show>}
-        />
-      }
-    >
+    <Switch fallback={<Phone connection={props.connection} onChangeAddress={props.onChangeAddress} />}>
+      <Match when={isLocal}>
+        <Window isDown={isDown()} reason={reason()} />
+      </Match>
       <Match when={isDown()}>
-        <PcOff
-          connection={props.connection}
-          reason={sentDown()?.action ?? lostTo()}
-          onChangeAddress={props.onChangeAddress}
-        />
+        <PcOff connection={props.connection} reason={reason()} onChangeAddress={props.onChangeAddress} />
       </Match>
       <Match when={status().name === "connecting"}>
         <Connecting />

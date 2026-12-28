@@ -13,15 +13,7 @@ function findMonitor(id: string) {
 export function AllBrightness(props: { title?: string; hasKeys?: boolean }) {
   const held = createAllBrightness();
 
-  return (
-    <Fader
-      label="Brightness"
-      icon="brightness-6"
-      held={held}
-      title={props.title && <h2 class="section-title">{props.title}</h2>}
-      hasKeys={props.hasKeys}
-    />
-  );
+  return <Fader label="Brightness" icon="brightness-6" held={held} title={props.title} hasKeys={props.hasKeys} />;
 }
 
 function describeState({ power, input, inputs, brightness }: Monitor) {

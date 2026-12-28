@@ -123,7 +123,9 @@ async function follow(signal: AbortSignal) {
         }
       });
     } catch (err) {
-      console.error(err);
+      if (!signal.aborted) {
+        console.error(err);
+      }
     }
 
     if (signal.aborted) {

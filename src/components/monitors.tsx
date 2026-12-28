@@ -205,7 +205,7 @@ function InputNames(props: { id: string; onDone: () => void }) {
   );
 }
 
-export function textOf(form: FormData, name: string) {
+function textOf(form: FormData, name: string) {
   const value = form.get(name);
 
   return typeof value === "string" ? value.trim() : "";

@@ -29,7 +29,7 @@ export function showError(text: string) {
 }
 
 /** Whether the PC never answered, as opposed to refusing. */
-export function isUnanswered(error: unknown) {
+function isUnanswered(error: unknown) {
   return isNetworkError(error) || isTimeoutError(error);
 }
 

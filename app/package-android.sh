@@ -26,6 +26,7 @@ export CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS:-4}
 # Otherwise the app carries the paths of this computer
 source=$(realpath ..)
 export RUSTFLAGS="--remap-path-prefix=$HOME=/build --remap-path-prefix=$source=/source"
+export CFLAGS="-ffile-prefix-map=$HOME=/build -ffile-prefix-map=$source=/source"
 
 nsh package --target android --abi arm64-v8a --id "$id" --name "$name" \
   --keystore "$(read_key storeFile)" --key-alias "$(read_key keyAlias)" "$@"

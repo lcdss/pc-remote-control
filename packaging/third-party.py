@@ -11,7 +11,7 @@ from collections import defaultdict
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-APP = ROOT / "app/.nsh/rust/Cargo.toml"
+APP = ROOT / "app/.nsh/rust-describe/Cargo.toml"
 LICENSES = ROOT / "packaging/licenses"
 # What goes in each package: the workspace, the crate it starts from and where it runs
 PROGRAMS = [
@@ -21,6 +21,13 @@ PROGRAMS = [
 ]
 LICENSE_FILE = re.compile(r"^(licen[sc]e|copying|copyright|notice|unlicense)", re.IGNORECASE)
 OWN = {"service", "link", "pc-link"}
+# In every program, but not in what cargo lists
+STANDARD_LIBRARY = {
+    "name": "Rust standard library",
+    "authors": ["The Rust Project Contributors"],
+    "license": "MIT OR Apache-2.0",
+    "repository": "https://github.com/rust-lang/rust",
+}
 
 
 def shipped(manifest, start, target):
@@ -102,6 +109,11 @@ def main():
 
         for text in texts:
             users[first.setdefault(" ".join(text.split()), text)].add(name)
+
+    listed.append(tuple(STANDARD_LIBRARY[field] for field in ("name", "license", "repository")))
+
+    for text in fallback(STANDARD_LIBRARY):
+        users[text].add(STANDARD_LIBRARY["name"])
 
     if without:
         raise SystemExit("No license text for:\n" + "\n".join(sorted(without)))

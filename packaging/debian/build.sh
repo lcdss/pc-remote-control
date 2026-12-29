@@ -5,6 +5,8 @@ set -euo pipefail
 cd /source
 id=dev.lcss.pcremotecontrol
 name="PC Remote Control"
+# nsh drops the spaces
+program=${name// /}
 unit=pc-remote-control.service
 version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml)
 root=/tmp/root
@@ -13,14 +15,18 @@ service=$root$home/pc-remote-service
 window=$root$home/window-files
 
 cargo build --release --locked --package service
+(cd app && nsh check)
+lock=app/.nsh/rust-describe/Cargo.lock
+cp /tested.lock "$lock"
 (cd app && nsh package --target linux --id "$id" --name "$name")
+cmp /tested.lock "$lock"
 
 built="app/.nsh/out/$name"
 install -Dm755 target/release/pc-remote-service "$service"
 mkdir -p "$window"
 cp -r "$built/nsh" "$window/"
-install -m755 "$built/${name// /}" "$window/"
-ln -s "window-files/${name// /}" "$root$home/window"
+install -m755 "$built/$program" "$window/"
+ln -s "window-files/$program" "$root$home/window"
 
 mkdir -p "$root/usr/share/applications"
 sed "s|^Exec=.*|Exec=$home/window|" "$built/$id.desktop" > "$root/usr/share/applications/$id.desktop"
@@ -38,7 +44,7 @@ ln -s "$home/window-files/nsh/assets/assets/licenses/third-party.md" "$doc/third
 # dpkg-shlibdeps only runs beside a source package
 mkdir -p /tmp/shlibs/debian
 touch /tmp/shlibs/debian/control
-libraries=$(cd /tmp/shlibs && dpkg-shlibdeps -O "$service" "$window/${name// /}" | sed -n 's/^shlibs:Depends=//p')
+libraries=$(cd /tmp/shlibs && dpkg-shlibdeps -O "$service" "$window/$program" | sed -n 's/^shlibs:Depends=//p')
 
 install -Dm755 -t "$root/DEBIAN" packaging/debian/postinst packaging/debian/prerm
 cat > "$root/DEBIAN/control" <<CONTROL

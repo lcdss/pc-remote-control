@@ -70,11 +70,11 @@ impl Server {
     }))
   }
 
-  /// Serves until the program ends. `on_ready` runs once devices can connect.
+  /// Serves until the program ends. `on_ready` gets the address once devices can connect.
   pub async fn run(
     self: Arc<Self>,
     address: SocketAddr,
-    on_ready: impl FnOnce(),
+    on_ready: impl FnOnce(SocketAddr),
   ) -> io::Result<()> {
     let listener = TcpListener::bind(address).await?;
     let address = listener.local_addr()?;
@@ -86,7 +86,7 @@ impl Server {
       discovery::answer_devices(&discovery, || server.auth.key(), name);
     });
 
-    on_ready();
+    on_ready(address);
 
     let routes = self.routes().into_make_service_with_connect_info::<Peer>();
 

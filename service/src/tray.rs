@@ -34,7 +34,7 @@ struct AppTray {
 
 impl AppTray {
   fn choose(&self, choice: Choice) {
-    // The receiver lives as long as the program
+    // Fails once the desktop is gone
     let _ = self.choices.send(choice);
   }
 }

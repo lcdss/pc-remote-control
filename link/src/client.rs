@@ -1,15 +1,9 @@
 //! The devices' side of the connection. Everything goes encrypted, to the one PC that has the
 //! certificate the device paired with.
 
-use std::{
-  fs, io,
-  net::Ipv4Addr,
-  path::Path,
-  sync::{Arc, Mutex},
-  time::Duration,
-};
+use std::{fs, io, net::Ipv4Addr, path::Path, sync::Arc, time::Duration};
 
-use http_body_util::{BodyExt, Full};
+use http_body_util::{BodyExt, Full, Limited};
 use hyper::{
   Method, Request, StatusCode,
   body::Bytes,
@@ -18,7 +12,7 @@ use hyper::{
 };
 use hyper_util::rt::TokioIo;
 use rustls::{
-  CertificateError, ClientConfig, DigitallySignedStruct, DistinguishedName, SignatureScheme,
+  CertificateError, ClientConfig, DigitallySignedStruct, SignatureScheme,
   client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier},
   crypto::{CryptoProvider, ring, verify_tls13_signature},
   pki_types::{CertificateDer, ServerName, UnixTime, pem::PemObject},
@@ -44,6 +38,10 @@ const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
 const TUNNEL_TIMEOUT: Duration = Duration::from_secs(10);
 /// How long one direction can go on once the other ended.
 const LAST_WORDS: Duration = Duration::from_secs(5);
+/// Anyone can pretend to be the PC until it proves itself, and fill the device's memory.
+const LONGEST_ANSWER: usize = 64 * 1024;
+/// Above the largest cover that the service sends.
+const LONGEST_COVER: usize = 11 * 1024 * 1024;
 
 /// Accepts the certificate the device knows, or any when it knows none yet. The names and dates of
 /// a certificate don't matter.
@@ -51,7 +49,6 @@ const LAST_WORDS: Duration = Duration::from_secs(5);
 struct Pin {
   expected: Option<Fingerprint>,
   provider: Arc<CryptoProvider>,
-  seen: Mutex<Option<Fingerprint>>,
 }
 
 impl ServerCertVerifier for Pin {
@@ -63,10 +60,7 @@ impl ServerCertVerifier for Pin {
     _: &[u8],
     _: UnixTime,
   ) -> Result<ServerCertVerified, rustls::Error> {
-    let shown = Fingerprint::of(certificate);
-    *self.seen.lock().unwrap() = Some(shown);
-
-    if self.expected.is_some_and(|expected| expected != shown) {
+    if self.expected.is_some_and(|expected| expected != Fingerprint::of(certificate)) {
       return Err(CertificateError::ApplicationVerificationFailure.into());
     }
 
@@ -97,10 +91,6 @@ impl ServerCertVerifier for Pin {
   fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
     self.provider.signature_verification_algorithms.supported_schemes()
   }
-
-  fn root_hint_subjects(&self) -> Option<&[DistinguishedName]> {
-    None
-  }
 }
 
 /// Whether the attempt failed because another PC, or someone pretending to be this one, answered.
@@ -124,12 +114,12 @@ async fn connect(
   // Deprecated for having no post-quantum algorithms. nsh uses it too, and two of them clash
   #[allow(deprecated)]
   let provider = Arc::new(ring::default_provider());
-  let pin = Arc::new(Pin { expected, provider: provider.clone(), seen: Mutex::default() });
+  let pin = Arc::new(Pin { expected, provider: provider.clone() });
   let config = ClientConfig::builder_with_provider(provider)
     .with_protocol_versions(&[&rustls::version::TLS13])
     .map_err(io::Error::other)?
     .dangerous()
-    .with_custom_certificate_verifier(pin.clone())
+    .with_custom_certificate_verifier(pin)
     .with_no_client_auth();
   let name = ServerName::try_from("pc-remote-control").map_err(io::Error::other)?;
 
@@ -139,9 +129,11 @@ async fn connect(
     TlsConnector::from(Arc::new(config)).connect(name, stream).await
   };
   let stream = timeout(CONNECT_TIMEOUT, connecting).await??;
-  let seen = *pin.seen.lock().unwrap();
+  let shown = stream.get_ref().1.peer_certificates().and_then(|shown| shown.first());
+  let shown = shown.ok_or_else(|| io::Error::other("The PC showed no certificate"))?;
+  let fingerprint = Fingerprint::of(shown);
 
-  Ok((stream, seen.ok_or_else(|| io::Error::other("The PC showed no certificate"))?))
+  Ok((stream, fingerprint))
 }
 
 struct Http(SendRequest<Full<Bytes>>);
@@ -164,12 +156,14 @@ impl Http {
     Ok(Self(sender))
   }
 
-  async fn send(&mut self, request: Request<Full<Bytes>>) -> io::Result<Response> {
+  async fn send(&mut self, request: Request<Full<Bytes>>, longest: usize) -> io::Result<Response> {
+    self.0.ready().await.map_err(io::Error::other)?;
     let response = self.0.send_request(request).await.map_err(io::Error::other)?;
     let status = response.status();
     let mime = response.headers().get(header::CONTENT_TYPE).and_then(|value| value.to_str().ok());
     let mime = mime.unwrap_or_default().into();
-    let body = response.into_body().collect().await.map_err(io::Error::other)?.to_bytes();
+    let body = Limited::new(response.into_body(), longest).collect().await;
+    let body = body.map_err(io::Error::other)?.to_bytes();
 
     Ok(Response { status, mime, body })
   }
@@ -183,7 +177,7 @@ impl Http {
       .body(Full::new(serde_json::to_vec(body)?.into()))
       .map_err(io::Error::other)?;
 
-    self.send(request).await
+    self.send(request, LONGEST_ANSWER).await
   }
 }
 
@@ -199,10 +193,9 @@ impl Response {
 }
 
 /// Makes the PC show a code for this device, and gives the status of its answer.
-pub async fn request_code(address: &str, name: String, wants_new: bool) -> io::Result<u16> {
+pub async fn request_code(address: &str, request: &CodeRequest) -> io::Result<u16> {
   let (stream, _) = connect(address, None).await?;
-  let request = CodeRequest { name, wants_new };
-  let asking = async { Http::open(stream).await?.post("/pair/code", &request).await };
+  let asking = async { Http::open(stream).await?.post("/pair/code", request).await };
 
   Ok(timeout(REQUEST_TIMEOUT, asking).await??.status.as_u16())
 }
@@ -269,7 +262,7 @@ pub async fn cover_art(
     .header(header::AUTHORIZATION, format!("Bearer {key}"))
     .body(Full::default())
     .map_err(io::Error::other)?;
-  let asking = async { Http::open(stream).await?.send(request).await };
+  let asking = async { Http::open(stream).await?.send(request, LONGEST_COVER).await };
   let response = timeout(REQUEST_TIMEOUT, asking).await??;
 
   if !response.status.is_success() {
@@ -316,9 +309,8 @@ async fn carry(
   let (mut up, mut down) = (Box::pin(up), Box::pin(down));
 
   // A lost network never ends the other direction
-  let is_up_over = tokio::select! {
-    () = &mut up => true,
-    () = &mut down => false,
+  let _ = tokio::select! {
+    () = &mut up => timeout(LAST_WORDS, down).await,
+    () = &mut down => timeout(LAST_WORDS, up).await,
   };
-  let _ = if is_up_over { timeout(LAST_WORDS, down).await } else { timeout(LAST_WORDS, up).await };
 }

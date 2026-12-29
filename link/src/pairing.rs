@@ -1,5 +1,5 @@
-//! Pairs a device through a short code that is never sent. Whoever is in the middle can test a
-//! single code for each exchange, and only by using up one of the PC's attempts.
+//! Pairs a device through a short code that is never sent. Each exchange tests a single code: the
+//! PC counts the ones it takes part in, and a fake PC gets one each time the user types a code.
 
 use hmac::{Hmac, KeyInit, Mac};
 use serde::{Deserialize, Serialize};

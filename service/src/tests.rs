@@ -1,7 +1,20 @@
-use std::{net::SocketAddr, path::PathBuf, sync::Arc, time::Duration};
+use std::{
+  convert::Infallible,
+  net::SocketAddr,
+  path::PathBuf,
+  sync::{
+    Arc,
+    atomic::{AtomicUsize, Ordering},
+  },
+  time::Duration,
+};
 
-use futures_util::{SinkExt, StreamExt};
-use link::{Fingerprint, client};
+use axum::{Json, Router, body::Body, routing::post};
+use futures_util::{SinkExt, StreamExt, stream};
+use link::{
+  Fingerprint, client, hex,
+  pairing::{self, CodeRequest, FinishAnswer, StartAnswer, StartRequest},
+};
 use rcgen::KeyPair;
 use rustls::{
   ServerConfig,
@@ -12,7 +25,7 @@ use serde_json::{Value, json};
 use tokio::{
   net::{TcpListener, TcpStream},
   sync::oneshot,
-  time::{Instant, timeout},
+  time::{Instant, sleep, timeout},
 };
 use tokio_rustls::TlsAcceptor;
 use tokio_tungstenite::{
@@ -26,7 +39,7 @@ use crate::{
   pretend::PretendPc,
   requests::{self, Sender},
   state::{PowerAction, State, publish},
-  tls::Certificate,
+  tls::{Certificate, TlsListener},
 };
 
 const PATIENCE: Duration = Duration::from_secs(5);
@@ -37,6 +50,10 @@ struct TestPc {
   address: SocketAddr,
 }
 
+fn code_request() -> CodeRequest {
+  CodeRequest { name: "Phone".into(), wants_new: false }
+}
+
 struct Device(WebSocketStream<MaybeTlsStream<TcpStream>>);
 
 async fn test_pc(name: &str) -> TestPc {
@@ -45,11 +62,10 @@ async fn test_pc(name: &str) -> TestPc {
   let pc = PretendPc::new(state.clone());
   let server = Server::new(&dir, state, pc.clone()).unwrap();
   let (ready, is_ready) = oneshot::channel();
-  // The server doesn't tell which port it got, so the test picks a free one
-  let address = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap();
-  let running = server.clone().run(address, move || ready.send(()).unwrap());
+  let any_port = "127.0.0.1:0".parse().unwrap();
+  let running = server.clone().run(any_port, move |address| ready.send(address).unwrap());
   tokio::spawn(async { running.await.unwrap() });
-  is_ready.await.unwrap();
+  let address = is_ready.await.unwrap();
 
   TestPc { server, pc, address }
 }
@@ -147,7 +163,7 @@ async fn a_device_pairs_with_the_code_the_pc_shows() {
   let pc = test_pc("pair").await;
   let address = pc.address.to_string();
 
-  assert_eq!(client::request_code(&address, "Phone".into(), false).await.unwrap(), 204);
+  assert_eq!(client::request_code(&address, &code_request()).await.unwrap(), 204);
   let code = pc.server.auth.shown_code().unwrap().code;
   let wrong = if code == "000000" { "000001" } else { "000000" };
 
@@ -163,9 +179,74 @@ async fn a_device_refuses_a_pc_with_another_certificate() {
   let pc = test_pc("other").await;
   let other = Fingerprint::of(b"other");
 
-  let error = client::open_tunnel(&pc.address.to_string(), other).await.unwrap_err();
+  let address = pc.address.to_string();
+  let tunnel = client::open_tunnel(&address, other).await.unwrap_err();
+  let key = pc.server.auth.key();
+  let cover = client::cover_art(&address, other, &key, "vlc").await.err().unwrap();
 
-  assert!(client::is_other_pc(&error));
+  assert!(client::is_other_pc(&tunnel));
+  assert!(client::is_other_pc(&cover));
+}
+
+/// Answers devices without being their PC.
+async fn fake_pc(name: &str, routes: impl FnOnce(Fingerprint) -> Router) -> String {
+  let certificate = Certificate::load(&test_dir(name)).unwrap();
+  let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+  let address = listener.local_addr().unwrap().to_string();
+  let listener = TlsListener::start(listener, &certificate).unwrap();
+  let routes = routes(certificate.fingerprint());
+  tokio::spawn(async { axum::serve(listener, routes).await });
+
+  address
+}
+
+#[tokio::test]
+async fn a_device_takes_no_key_from_a_pc_that_does_not_know_the_code() {
+  let address = fake_pc("guess", |certificate| {
+    let start = async move |Json(request): Json<StartRequest>| {
+      let message = hex::decode(&request.message).unwrap();
+      let (_, answer) = pairing::answer("111111", &certificate, &message).unwrap();
+      Json(StartAnswer { exchange: 1, message: hex::encode(&answer) })
+    };
+    let finish =
+      async || Json(FinishAnswer { proof: "00".repeat(32), key: "fake".into(), wake: None });
+
+    Router::new().route("/pair/start", post(start)).route("/pair/finish", post(finish))
+  })
+  .await;
+
+  assert!(client::pair(&address, "222222").await.unwrap().is_none());
+}
+
+#[tokio::test]
+async fn a_device_stops_reading_an_endless_answer() {
+  let sent = Arc::new(AtomicUsize::new(0));
+  let counted = sent.clone();
+  let address = fake_pc("endless", |_| {
+    let endless = async move || {
+      Body::from_stream(stream::repeat_with(move || {
+        counted.fetch_add(1, Ordering::Relaxed);
+        Ok::<_, Infallible>(vec![0; 1024 * 1024])
+      }))
+    };
+
+    Router::new().route("/pair/code", post(endless))
+  })
+  .await;
+
+  assert!(client::request_code(&address, &code_request()).await.is_err());
+  assert!(sent.load(Ordering::Relaxed) < 50);
+}
+
+#[tokio::test]
+async fn a_tunnel_keeps_its_port_while_in_use() {
+  let pc = test_pc("tunnel").await;
+  let certificate = pc.server.certificate.fingerprint();
+  let port = client::open_tunnel(&pc.address.to_string(), certificate).await.unwrap();
+  let _app = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+  sleep(Duration::from_millis(50)).await;
+
+  assert!(TcpListener::bind(("127.0.0.1", port)).await.is_err());
 }
 
 #[tokio::test]
@@ -196,7 +277,10 @@ async fn a_device_refuses_a_pc_that_only_copied_the_certificate() {
 async fn nothing_is_said_without_encryption() {
   let pc = test_pc("plain").await;
 
-  assert!(connect_async(format!("ws://{}/socket", pc.address)).await.is_err());
+  let error = connect_async(format!("ws://{}/socket", pc.address)).await.unwrap_err();
+
+  // That one would be an answer
+  assert!(!matches!(error, tungstenite::Error::Http(_)));
 }
 
 #[tokio::test]

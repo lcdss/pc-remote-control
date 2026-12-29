@@ -18,7 +18,8 @@ async fn main() -> io::Result<()> {
   let state = Arc::new(State::default());
   let pc = PretendPc::new(state.clone());
   let server = Server::new(Path::new(&config_dir), state, pc.clone())?;
-  let on_ready = || println!("The pretend PC is at {address}, controlled on port {control_port}");
+  let on_ready =
+    |address| println!("The pretend PC is at {address}, controlled on port {control_port}");
 
   tokio::try_join!(server.clone().run(address, on_ready), run_control(control_port, server, pc))?;
   Ok(())

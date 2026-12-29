@@ -6,7 +6,9 @@ use std::{fs, io, process::Command};
 use link::{
   CERTIFICATE_FILE, KEY_FILE, Local, Variant,
   client::{self, is_other_pc},
-  discovery, search_port, wake,
+  discovery,
+  pairing::CodeRequest,
+  search_port, wake,
 };
 use nsh_core::prelude::*;
 
@@ -77,7 +79,9 @@ impl PcLink {
     name: String,
     wants_new: bool,
   ) -> Result<u16, JsError> {
-    connected(async move { client::request_code(&address, name, wants_new).await }).await
+    let request = CodeRequest { name, wants_new };
+
+    connected(async move { client::request_code(&address, &request).await }).await
   }
 
   /// Exchanges the code the PC shows for its key, without sending the code. Null when it's wrong.

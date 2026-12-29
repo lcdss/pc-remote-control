@@ -17,8 +17,7 @@ use crate::{error::Error, tls::write_secret};
 
 const CODE_LIFETIME: Duration = Duration::from_secs(120);
 const MAX_ATTEMPTS: u8 = 5;
-/// Any device can ask for new codes, so asking for one doesn't give more attempts before this. It
-/// doubles after each time that had a wrong code, or trying nonstop would find one in weeks.
+/// Before new attempts. Doubles after wrong codes, or trying nonstop would find one in weeks.
 const FIRST_WAIT: Duration = Duration::from_secs(30);
 const LONGEST_WAIT: Duration = Duration::from_secs(60 * 60);
 /// Devices can start exchanges and leave them.
@@ -198,10 +197,9 @@ impl Auth {
     result
   }
 
-  /// Starts to compare codes with a device. Gives the exchange's number and the PC's half, or
-  /// nothing while no code is waiting.
+  /// Gives the exchange's number and the PC's half, or nothing while no code is waiting.
   pub fn start_exchange(&self, message: &[u8], now: Instant) -> io::Result<Option<(u64, Vec<u8>)>> {
-    let number = getrandom::u64()? >> 12;
+    let number = getrandom::u64()?;
     let mut started = None;
 
     self.pairing.send_if_modified(|pairing| {
@@ -229,10 +227,8 @@ impl Auth {
       let Some(waiting) = pairing.as_mut().filter(|pairing| pairing.is_waiting(now)) else {
         return false;
       };
-      let Some(at) = waiting.exchanges.iter().position(|(number, _)| *number == exchange) else {
-        return false;
-      };
-      let Some((_, secret)) = waiting.exchanges.remove(at) else {
+      let at = waiting.exchanges.iter().position(|(number, _)| *number == exchange);
+      let Some((_, secret)) = at.and_then(|at| waiting.exchanges.remove(at)) else {
         return false;
       };
 
@@ -356,25 +352,58 @@ pub mod tests {
     assert_eq!(redeem(&auth, &first, now), None);
   }
 
+  /// An exchange of a device that knows the code, with the proof it would send.
+  fn open_exchange(auth: &Auth, now: Instant) -> (u64, Vec<u8>) {
+    let (started, message) = pairing::start(&code(auth), &certificate());
+    let (exchange, answer) = auth.start_exchange(&message, now).unwrap().unwrap();
+
+    (exchange, started.finish(&answer).unwrap().proof(Side::Device))
+  }
+
   #[test]
   fn an_exchange_ends_with_its_code_and_its_first_proof() {
     let auth = test_auth("exchange");
     let now = Instant::now();
     auth.start_pairing(now).unwrap();
-    let start = || {
-      let (started, message) = pairing::start(&code(&auth), &certificate());
-      let (exchange, answer) = auth.start_exchange(&message, now).unwrap().unwrap();
 
-      (exchange, started.finish(&answer).unwrap().proof(Side::Device))
-    };
-
-    let (tried, proof) = start();
+    let (tried, proof) = open_exchange(&auth, now);
     assert_eq!(auth.redeem(tried, b"wrong", now), None);
     assert_eq!(auth.redeem(tried, &proof, now), None);
 
-    let (replaced, proof) = start();
+    let (late, proof) = open_exchange(&auth, now);
+    assert_eq!(auth.redeem(late, &proof, now + CODE_LIFETIME), None);
+
+    let (replaced, proof) = open_exchange(&auth, now);
     auth.request_code("Phone".into(), true, now).unwrap();
     assert_eq!(auth.redeem(replaced, &proof, now), None);
+  }
+
+  #[test]
+  fn an_open_exchange_gives_no_attempt_beyond_the_last() {
+    let auth = test_auth("used-up");
+    let now = Instant::now();
+    auth.start_pairing(now).unwrap();
+    let (exchange, proof) = open_exchange(&auth, now);
+
+    try_wrong_codes(&auth, MAX_ATTEMPTS, now);
+
+    assert_eq!(auth.redeem(exchange, &proof, now), None);
+  }
+
+  #[test]
+  fn only_the_latest_exchanges_stay_open() {
+    let auth = test_auth("latest");
+    let now = Instant::now();
+    auth.start_pairing(now).unwrap();
+    let (oldest, oldest_proof) = open_exchange(&auth, now);
+    let (next, next_proof) = open_exchange(&auth, now);
+
+    for _ in 0..MAX_EXCHANGES - 1 {
+      open_exchange(&auth, now);
+    }
+
+    assert_eq!(auth.redeem(oldest, &oldest_proof, now), None);
+    assert!(auth.redeem(next, &next_proof, now).is_some());
   }
 
   #[test]
@@ -432,6 +461,7 @@ pub mod tests {
     try_wrong_codes(&auth, MAX_ATTEMPTS, now);
 
     auth.start_pairing(now).unwrap();
+    assert_eq!(auth.pairing.borrow().as_ref().unwrap().wait, LONGEST_WAIT);
     assert_eq!(redeem(&auth, &code(&auth), now), Some(auth.key()));
   }
 

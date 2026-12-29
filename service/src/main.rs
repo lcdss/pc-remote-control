@@ -8,10 +8,12 @@ use link::Variant;
 use service::{Server, ThisPc, notification, state::State};
 use zbus::connection::Builder;
 
-/// Usage: pc-remote-service run|install <app id>, or unit <app id> <program> to print its unit
+/// `unit` prints the systemd unit that would run the program.
+const USAGE: &str = "pc-remote-service run|install <app id>, or unit <app id> <program>";
+
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> io::Result<()> {
-  let usage = || io::Error::other("pc-remote-service run|install <app id>");
+  let usage = || io::Error::other(USAGE);
   let mut args = env::args().skip(1);
   let task = args.next().ok_or_else(usage)?;
   let variant = args.next().and_then(|id| Variant::by_id(&id)).ok_or_else(usage)?;
@@ -41,5 +43,7 @@ async fn run(variant: &'static Variant) -> io::Result<()> {
   // Waits for the desktop, so devices don't wait for it
   tokio::spawn(tray::show(variant, server.clone(), has_session));
 
-  server.run((Ipv4Addr::UNSPECIFIED, variant.port).into(), systemd::notify_ready).await
+  let address = (Ipv4Addr::UNSPECIFIED, variant.port).into();
+
+  server.run(address, |_| systemd::notify_ready()).await
 }

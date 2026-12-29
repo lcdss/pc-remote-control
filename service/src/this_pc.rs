@@ -108,8 +108,9 @@ impl ThisPc {
 
       sleep(RETRY_DELAY).await;
 
-      if let Err(err) = self.players.reconnect().await {
+      while let Err(err) = self.players.reconnect().await {
         eprintln!("Failed to reach the media players again: {err}");
+        sleep(RETRY_DELAY).await;
       }
     }
   }

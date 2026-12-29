@@ -23,6 +23,9 @@ check() {
   [[ $(app_field version < app/nsh.json) == "$version" ]] || fail "app/nsh.json has another version"
   [[ -n $notes ]] || fail "CHANGELOG.md says nothing about $version"
 
+  # Publishing a draft creates its tag on GitHub, not here
+  git fetch --quiet --tags origin
+
   local last last_build=8
   last=$(git tag --list 'v*' --sort=-version:refname | head -1)
   [[ $last != "v$version" ]] || fail "$version was already released"
@@ -34,6 +37,7 @@ check() {
     cargo metadata --locked --format-version 1 --manifest-path "$manifest" > /dev/null
   done
 
+  [[ -d app/.nsh/rust-describe ]] || (cd app && nsh check)
   packaging/third-party.py
   git diff --quiet || fail "The third-party licenses changed. Commit them first"
 }
@@ -50,6 +54,12 @@ check_certificate() {
   [[ $certificate == "$(< packaging/android-certificate.sha256)" ]] || fail "The APK has another signature"
 }
 
+check_paths() {
+  local found
+  found=$(unzip -p "$1" 'lib/*' | grep -caF -e "$HOME" -e "$PWD" || true)
+  [[ $found == 0 ]] || fail "The APK has paths of this computer"
+}
+
 build() {
   check
   cargo test --workspace
@@ -59,6 +69,8 @@ build() {
   ./package-deb.sh
   app/package-android.sh final
   check_certificate "$out/${files[1]}"
+  check_paths "$out/${files[1]}"
+  [[ -z $(git status --porcelain) && $(git rev-parse HEAD) == "$commit" ]] || fail "Something changed during the build"
 
   (cd "$out" && sha256sum "${files[@]}" > SHA256SUMS)
   echo "$commit" > "$out/commit"
@@ -68,6 +80,7 @@ build() {
 draft() {
   [[ $(cat "$out/commit" 2> /dev/null) == "$commit" ]] || fail "Build this commit first"
   (cd "$out" && sha256sum --check --quiet SHA256SUMS)
+  ! gh release view "v$version" > /dev/null 2>&1 || fail "GitHub already has $version. Delete it first if it's only a draft"
   git fetch --quiet origin
   git merge-base --is-ancestor "$commit" origin/master || fail "Push master first"
 

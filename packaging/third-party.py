@@ -25,7 +25,7 @@ OWN = {"service", "link", "pc-link"}
 
 def shipped(manifest, start, target):
     """The crates that end up in the program, without what only builds it."""
-    command = ["cargo", "metadata", "--format-version=1", "--locked", "--offline"]
+    command = ["cargo", "metadata", "--format-version=1", "--offline"]
     output = subprocess.run(
         [*command, f"--filter-platform={target}", f"--manifest-path={manifest}"],
         check=True, capture_output=True, text=True,

@@ -1,4 +1,8 @@
-use std::{io::ErrorKind, time::Duration};
+use std::{
+  io::ErrorKind,
+  sync::{Mutex, PoisonError},
+  time::Duration,
+};
 
 use futures_util::{Stream, StreamExt, future::join_all, stream::select_all};
 use tokio::time::timeout;
@@ -28,11 +32,13 @@ const READ_TIMEOUT: Duration = Duration::from_millis(500);
 const COMMAND_TIMEOUT: Duration = Duration::from_secs(5);
 const MICROSECONDS: u64 = 1_000_000;
 
+/// Gives the bus of the user's session, also after it restarted.
+type Session = Box<dyn Fn() -> Builder<'static> + Send + Sync>;
+
 /// The media players running on this PC.
 pub struct Players {
-  bus: Connection,
-  /// Its own connection, because unread signals hold back everything after them.
-  signals: Connection,
+  session: Session,
+  bus: Mutex<Connection>,
 }
 
 /// A running player by its unique name, without its state when it didn't answer.
@@ -40,14 +46,27 @@ pub type Reading = (String, Option<Player>);
 
 impl Players {
   /// `session` gives the bus the players are on.
-  pub async fn connect(session: impl Fn() -> Builder<'static>) -> zbus::Result<Self> {
-    Ok(Self {
-      bus: session().method_timeout(COMMAND_TIMEOUT).build().await?,
-      signals: session().build().await?,
-    })
+  pub async fn connect(
+    session: impl Fn() -> Builder<'static> + Send + Sync + 'static,
+  ) -> zbus::Result<Self> {
+    let bus = Mutex::new(connect(&session).await?);
+
+    Ok(Self { session: Box::new(session), bus })
   }
 
-  /// Tells that something about the players changed, not what.
+  fn bus(&self) -> Connection {
+    self.bus.lock().unwrap_or_else(PoisonError::into_inner).clone()
+  }
+
+  /// GNOME restarts the bus when its user logs out, which this service can outlive.
+  pub async fn reconnect(&self) -> zbus::Result<()> {
+    let bus = connect(&self.session).await?;
+    *self.bus.lock().unwrap_or_else(PoisonError::into_inner) = bus;
+
+    Ok(())
+  }
+
+  /// Tells that something about the players changed, not what. Ends with the bus.
   pub async fn changes(&self) -> zbus::Result<impl Stream<Item = ()> + Unpin + use<>> {
     let signal = || MatchRule::builder().msg_type(Type::Signal);
     let rules = [
@@ -55,10 +74,12 @@ impl Players {
       signal().interface(PLAYER).member("Seeked").path(PATH).build()?,
       signal().sender(BUS).member("NameOwnerChanged").arg0ns(NAMESPACE).build()?,
     ];
+    // Its own connection, because unread signals hold back everything after them
+    let signals = (self.session)().build().await?;
     let mut streams = Vec::new();
 
     for rule in rules {
-      streams.push(MessageStream::for_match_rule(rule, &self.signals, None).await?);
+      streams.push(MessageStream::for_match_rule(rule, &signals, None).await?);
     }
 
     Ok(select_all(streams).map(drop))
@@ -227,8 +248,12 @@ impl Players {
     method: &str,
     body: &(impl serde::Serialize + DynamicType),
   ) -> zbus::Result<zbus::Message> {
-    self.bus.call_method(Some(name), path, Some(interface), method, body).await
+    self.bus().call_method(Some(name), path, Some(interface), method, body).await
   }
+}
+
+async fn connect(session: impl Fn() -> Builder<'static>) -> zbus::Result<Connection> {
+  session().method_timeout(COMMAND_TIMEOUT).build().await
 }
 
 fn unsupported() -> Error {

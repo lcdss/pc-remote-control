@@ -6,7 +6,10 @@ use ksni::{
 };
 use link::Variant;
 use service::Server;
-use tokio::{sync::mpsc, time::sleep};
+use tokio::{
+  sync::{mpsc, watch},
+  time::sleep,
+};
 
 use crate::{systemd, window};
 
@@ -83,24 +86,44 @@ impl Tray for AppTray {
 }
 
 /// Shows the icon and follows its menu. The PC stays controllable without it.
-pub async fn show(variant: &'static Variant, server: Arc<Server>) {
-  let (choices, mut chosen) = mpsc::unbounded_channel();
-  let starts_with_pc = systemd::starts_with_pc(variant).await;
-  let tray = AppTray { id: variant.id, starts_with_pc, choices };
+pub async fn show(
+  variant: &'static Variant,
+  server: Arc<Server>,
+  mut has_session: watch::Receiver<bool>,
+) {
+  // A new icon for each desktop, because the bus can restart with it
+  while has_session.wait_for(|has_session| *has_session).await.is_ok() {
+    let (choices, chosen) = mpsc::unbounded_channel();
+    let starts_with_pc = systemd::starts_with_pc(variant).await;
+    let tray = AppTray { id: variant.id, starts_with_pc, choices };
 
-  // The icon shows up with every desktop that starts, long after this service
-  let handle = match tray.assume_sni_available(true).spawn().await {
-    Ok(handle) => handle,
-    Err(err) => {
-      eprintln!("No tray icon: {err}");
-      return;
+    // The desktop can take a while to have a place for it
+    match tray.assume_sni_available(true).spawn().await {
+      Ok(handle) => {
+        tokio::select! {
+          () = follow_menu(variant, &server, &handle, chosen) => {}
+          _ = has_session.wait_for(|has_session| !has_session) => {}
+        }
+        handle.shutdown().await;
+      }
+      Err(err) => {
+        eprintln!("No tray icon: {err}");
+        let _ = has_session.wait_for(|has_session| !has_session).await;
+      }
     }
-  };
+  }
+}
 
+async fn follow_menu(
+  variant: &Variant,
+  server: &Arc<Server>,
+  handle: &Handle<AppTray>,
+  mut chosen: mpsc::UnboundedReceiver<Choice>,
+) {
   while let Some(choice) = chosen.recv().await {
     match choice {
-      Choice::Open(token) => window::open(&server, token).await,
-      Choice::StartWithPc(starts) => change_start(variant, &handle, starts).await,
+      Choice::Open(token) => window::open(server, token).await,
+      Choice::StartWithPc(starts) => change_start(variant, handle, starts).await,
       Choice::Quit => {
         server.say_goodbye();
         sleep(GOODBYE).await;

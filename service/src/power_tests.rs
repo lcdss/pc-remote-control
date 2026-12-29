@@ -178,7 +178,7 @@ async fn test_system() -> TestSystem {
 async fn start(system: &TestSystem) -> (Arc<ThisPc>, Arc<State>) {
   let state = Arc::new(State::default());
   let bus = &system.bus;
-  let pc = ThisPc::start(state.clone(), || bus.session(), bus.session()).await.unwrap();
+  let pc = ThisPc::start(state.clone(), bus.sessions(), bus.session()).await.unwrap();
   system.logind.wait_for_holds(1).await;
 
   (pc, state)
@@ -210,7 +210,7 @@ async fn a_development_build_refuses_a_system_without_the_mark() {
     .await
     .unwrap();
   let state = Arc::new(State::default());
-  let pc = ThisPc::start(state, || bus.session(), bus.session()).await.unwrap();
+  let pc = ThisPc::start(state, bus.sessions(), bus.session()).await.unwrap();
 
   assert!(pc.run(after(PowerAction::Suspend, 0)).await.is_err());
   assert!(logind.calls().is_empty());

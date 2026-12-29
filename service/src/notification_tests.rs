@@ -5,7 +5,7 @@ use std::{
 };
 
 use tokio::{sync::mpsc, time::timeout};
-use zbus::{OwnedVariant, interface};
+use zbus::{Connection, OwnedVariant, interface};
 
 use crate::{
   Server, auth::tests::redeem, notification::show_codes, pretend::PretendPc, state::State,
@@ -46,21 +46,26 @@ impl Desktop {
   }
 }
 
-#[tokio::test]
-async fn a_requested_code_shows_until_a_device_pairs() {
-  let bus = Bus::start();
-  let (sender, mut shown) = mpsc::unbounded_channel();
-  let _desktop = bus
+/// Closes once dropped.
+async fn open_desktop(bus: &Bus, shown: &mpsc::UnboundedSender<Shown>) -> Connection {
+  bus
     .session()
     .name("org.freedesktop.Notifications")
-    .serve_at("/org/freedesktop/Notifications", Desktop(sender))
+    .serve_at("/org/freedesktop/Notifications", Desktop(shown.clone()))
     .build()
     .await
-    .unwrap();
+    .unwrap()
+}
+
+#[tokio::test]
+async fn a_requested_code_shows_until_a_device_pairs() {
+  let mut bus = Bus::start();
+  let (sender, mut shown) = mpsc::unbounded_channel();
+  let _desktop = open_desktop(&bus, &sender).await;
   let dir = std::env::temp_dir().join(format!("pc-remote-notification-{}", std::process::id()));
   let state = Arc::new(State::default());
-  let server = Server::new(&dir, state.clone(), PretendPc::new(state)).unwrap();
-  tokio::spawn(show_codes("app", server.clone(), bus.session()));
+  let server = Server::new(&dir, state.clone(), PretendPc::new(state.clone())).unwrap();
+  tokio::spawn(show_codes("app", server.clone(), bus.sessions()));
   let mut next = async || timeout(PATIENCE, shown.recv()).await.unwrap().unwrap();
   let auth = &server.auth;
 
@@ -79,4 +84,13 @@ async fn a_requested_code_shows_until_a_device_pairs() {
 
   redeem(auth, &code, Instant::now()).unwrap();
   assert_eq!(next().await, Shown::Closed(7));
+
+  // Logging out takes the bus down
+  state.has_session.send_replace(false);
+  bus.restart();
+  let _desktop = open_desktop(&bus, &sender).await;
+  state.has_session.send_replace(true);
+  auth.request_code("Tablet".into(), true, Instant::now()).unwrap();
+  let Shown::Notification { title, .. } = next().await else { panic!("nothing new shows") };
+  assert_eq!(title, "Tablet wants to connect");
 }

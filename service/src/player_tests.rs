@@ -120,7 +120,7 @@ async fn open_player(bus: &Bus, name: &str, title: &'static str) -> (Connection,
 async fn follow(bus: &Bus) -> (Arc<ThisPc>, watch::Receiver<Vec<Player>>) {
   let state = Arc::new(State::default());
   let players = state.players.subscribe();
-  let pc = ThisPc::start(state, || bus.session(), bus.session()).await.unwrap();
+  let pc = ThisPc::start(state, bus.sessions(), bus.session()).await.unwrap();
   pc.refresh();
 
   (pc, players)
@@ -167,6 +167,20 @@ async fn a_frozen_player_keeps_its_last_state_and_holds_back_nobody() {
 
   let found = wait_for(&mut players, |players| players.len() == 2).await;
   assert!(found.iter().any(|player| player.title == "Frozen"));
+}
+
+#[tokio::test]
+async fn players_come_back_after_the_bus_restarts() {
+  let mut bus = Bus::start();
+  let _vlc = open_player(&bus, "vlc", "Before").await;
+  let (_pc, mut players) = follow(&bus).await;
+  wait_for(&mut players, |players| players.len() == 1).await;
+
+  bus.restart();
+  let _vlc = open_player(&bus, "vlc", "After").await;
+
+  let is_back = |players: &Vec<Player>| players.iter().any(|player| player.title == "After");
+  timeout(PATIENCE * 4, players.wait_for(is_back)).await.expect("never came back").unwrap();
 }
 
 #[tokio::test]

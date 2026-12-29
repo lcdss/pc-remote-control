@@ -40,12 +40,9 @@ trait Notifications {
 
 /// Shows the code each new device asks for, until the device pairs or the code stops working.
 /// `app_id` names the app in the desktop, and `session` gives the bus of the user's session.
-pub async fn show_codes(
-  app_id: &str,
-  server: Arc<Server>,
-  session: Builder<'static>,
-) -> zbus::Result<()> {
-  let connection = session.method_timeout(CALL_TIMEOUT).build().await?;
+pub async fn show_codes(app_id: &str, server: Arc<Server>, session: impl Fn() -> Builder<'static>) {
+  // The bus can restart with the desktop, so it's only kept while it works
+  let mut connection = None;
   let mut pairing = server.auth.subscribe_pairing();
   let mut has_session = server.state.has_session.subscribe();
   let mut shown = None;
@@ -58,14 +55,16 @@ pub async fn show_codes(
     let mut next_look = requested.as_ref().map(|code| Duration::from_millis(code.expires_in));
 
     if !can_show {
-      // It went away with the desktop
+      // They went away with the desktop
       shown = None;
+      connection = None;
     }
 
-    match update(&connection, app_id, shown, requested).await {
+    match update(&mut connection, &session, app_id, shown, requested).await {
       Ok(id) => shown = id,
       Err(err) => {
         eprintln!("Failed to update the notification with the code: {err}");
+        connection = None;
         next_look = next_look.map(|expiry| expiry.min(RETRY_DELAY));
       }
     }
@@ -80,7 +79,7 @@ pub async fn show_codes(
     tokio::select! {
       changed = pairing.changed() => {
         if changed.is_err() {
-          return Ok(());
+          return;
         }
       }
       Ok(()) = has_session.changed() => {}
@@ -91,11 +90,20 @@ pub async fn show_codes(
 
 /// Gives the notification that is shown afterwards.
 async fn update(
-  connection: &Connection,
+  connection: &mut Option<Connection>,
+  session: impl Fn() -> Builder<'static>,
   app_id: &str,
   shown: Option<u32>,
   requested: Option<ShownCode>,
 ) -> zbus::Result<Option<u32>> {
+  if shown.is_none() && requested.is_none() {
+    return Ok(None);
+  }
+
+  let connection = match connection {
+    Some(connection) => connection,
+    None => connection.insert(session().method_timeout(CALL_TIMEOUT).build().await?),
+  };
   let notifications = NotificationsProxy::new(connection).await?;
 
   // GNOME's lock screen keeps the old text of a notification that is replaced

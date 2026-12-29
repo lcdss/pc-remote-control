@@ -51,7 +51,7 @@ impl ThisPc {
   /// `session` gives the bus of the user's session, and `system` the one of the whole PC.
   pub async fn start(
     state: Arc<State>,
-    session: impl Fn() -> Builder<'static>,
+    session: impl Fn() -> Builder<'static> + Send + Sync + 'static,
     system: Builder<'static>,
   ) -> zbus::Result<Arc<Self>> {
     let players = Players::connect(session).await?;
@@ -107,6 +107,10 @@ impl ThisPc {
       }
 
       sleep(RETRY_DELAY).await;
+
+      if let Err(err) = self.players.reconnect().await {
+        eprintln!("Failed to reach the media players again: {err}");
+      }
     }
   }
 
